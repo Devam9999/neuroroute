@@ -50,6 +50,7 @@ def test_health_endpoint() -> None:
     assert resp.status_code == 200
     body = resp.json()
     assert body["status"] == "ok"
+    assert body["mode"] in {"live", "simulated"}
     assert body["db_ready"] is True
     assert body["knowledge_docs_count"] == 5
     assert body["default_mode"] in {"live", "simulated"}

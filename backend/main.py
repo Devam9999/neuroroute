@@ -27,7 +27,7 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=list(settings.cors_origins),
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -42,10 +42,12 @@ def health_check() -> HealthResponse:
         if settings.docs_dir.exists()
         else 0
     )
+    mode = "live" if settings.gemini_configured else "simulated"
     return HealthResponse(
         status="ok",
+        mode=mode,
         gemini_configured=settings.gemini_configured,
-        default_mode="live" if settings.gemini_configured else "simulated",
+        default_mode=mode,
         db_ready=check_db_ready(),
         knowledge_docs_count=docs_count,
     )

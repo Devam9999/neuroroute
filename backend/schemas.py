@@ -109,6 +109,7 @@ class InferenceResponse(BaseModel):
 
 class HealthResponse(BaseModel):
     status: Literal["ok"] = "ok"
+    mode: ExecutionMode
     gemini_configured: bool
     default_mode: ExecutionMode
     db_ready: bool
