@@ -74,3 +74,30 @@ Before marking any milestone complete:
 2. Run backend tests (`pytest` from `backend/`) and live HTTP smoke checks (`curl` or `Invoke-RestMethod`) after backend changes.
 3. Run frontend typecheck/build (`npm run build`) after frontend changes.
 4. Preserve existing docstrings, comments, and `AGENTS.md` / `WORKFLOW.md` invariants unless explicitly asked to revise them.
+
+---
+
+## Ponytail Minimalist Engineering Rules
+
+Adapted from `dietrichgebert/ponytail`: solve the whole problem with the least new code, without cutting required NeuroRoute safety, validation, or verification.
+
+### Before You Write
+- Read the task and the code it touches. List every place your change must reach: callers, tests, fixtures, config, exports.
+- Check what your change could break for users: data it would destroy or expose, callers that stop working. That is scope; extra features are not.
+
+### The Smallest Complete Change
+Take the first option that fully works:
+1. Does it need to exist? Skip features, options, and flexibility nobody asked for.
+2. Already in this codebase (a helper, component, service, pattern)? Use it the way the surrounding code does.
+3. Standard library or platform feature? Use it, unless the project has its own.
+4. An installed dependency? Use it. Never add a dependency for a few lines.
+5. Can it be one line a reader gets at a glance? One line.
+6. Otherwise: the minimum code that works.
+
+- Finish every part the task needs, including callers, tests, and fixtures your change breaks.
+- No abstraction, wrapper, type conversion, option, config, boilerplate, or "for later" code nobody asked for. Deletion beats addition. Keep the structure the codebase already has.
+- The shortest working diff wins once you know everything it must touch. Comment only the *why* the code cannot show, in one line.
+- Bug fix: grep every caller of the function you touch, then fix the root cause once in shared code.
+- New non-trivial logic (branches, loops, parsers, money/cost math, security, or new modules) leaves one small test or assert-based self-check.
+- Any shortcut with a known limit gets a comment: `shortcut: <the limit>, <when to upgrade>`.
+- **Never cut**: validation at trust boundaries (including the AST sandbox), error handling that prevents data loss or crashes, security, or anything the user asked for.
