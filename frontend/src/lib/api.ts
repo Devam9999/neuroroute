@@ -1,0 +1,47 @@
+import type {
+  BenchmarkResponse,
+  HealthResponse,
+  InferRequest,
+  InferResponse,
+  TelemetryResponse,
+} from "@/types/neuroroute";
+
+const API_BASE =
+  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") || "http://127.0.0.1:8000";
+
+async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    headers: {
+      "Content-Type": "application/json",
+      ...(init?.headers || {}),
+    },
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new Error(`API ${res.status}: ${text || res.statusText}`);
+  }
+  return (await res.json()) as T;
+}
+
+export function fetchHealth(): Promise<HealthResponse> {
+  return apiFetch<HealthResponse>("/api/health", { cache: "no-store" });
+}
+
+export function runInference(payload: InferRequest): Promise<InferResponse> {
+  return apiFetch<InferResponse>("/api/infer", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchTelemetry(): Promise<TelemetryResponse> {
+  return apiFetch<TelemetryResponse>("/api/telemetry", { cache: "no-store" });
+}
+
+export function runBenchmark(): Promise<BenchmarkResponse> {
+  return apiFetch<BenchmarkResponse>("/api/benchmark", {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}

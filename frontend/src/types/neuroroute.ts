@@ -1,0 +1,152 @@
+export type RoutePath = "fast" | "moderate" | "high_risk";
+export type ComplexityLabel = "low" | "medium" | "high";
+export type ExecutionMode = "live" | "simulated";
+
+export interface InferRequest {
+  query: string;
+  budget_preference: number;
+  force_simulation?: boolean;
+}
+
+export interface StepTrace {
+  step_id: string;
+  name: string;
+  node_type: string;
+  tier: string;
+  status: "completed" | "escalated" | "skipped";
+  latency_ms: number;
+  tokens_used: number;
+  cost_usd: number;
+  timestamp_ms: number;
+  detail: string;
+}
+
+export interface RagSource {
+  doc_id: string;
+  title: string;
+  score: number;
+  snippet: string;
+}
+
+export interface ToolOutput {
+  tool: string;
+  expression: string;
+  result: unknown;
+  success: boolean;
+  error: string | null;
+}
+
+export interface BaselineComparison {
+  fixed_heavy_pipeline: string;
+  fixed_heavy_latency_ms: number;
+  fixed_heavy_cost_usd: number;
+  latency_saved_ms: number;
+  latency_saved_pct: number;
+  cost_saved_usd: number;
+  cost_saved_pct: number;
+}
+
+export interface ComplexitySummary {
+  complexity_score: number;
+  risk_score: number;
+  complexity_level: ComplexityLabel;
+  pathway: RoutePath;
+  allocated_budget: string;
+  reasoning: string;
+  signals: string[];
+}
+
+export interface InferResponse {
+  trace_id: string;
+  query: string;
+  execution_mode: ExecutionMode;
+  fallback_reason: string | null;
+  answer: string;
+  route: RoutePath;
+  initial_route: RoutePath;
+  complexity: ComplexitySummary;
+  confidence: number;
+  escalated: boolean;
+  escalation_reason: string | null;
+  total_latency_ms: number;
+  total_cost_usd: number;
+  tokens_used: number;
+  prompt_tokens: number;
+  completion_tokens: number;
+  steps: StepTrace[];
+  rag_sources: RagSource[];
+  tool_outputs: ToolOutput[];
+  verifier_verdict: string | null;
+  baseline_comparison: BaselineComparison;
+  created_at: string;
+}
+
+export interface HealthResponse {
+  status: "ok";
+  mode: ExecutionMode;
+  gemini_configured: boolean;
+  default_mode: ExecutionMode;
+  db_ready: boolean;
+  knowledge_docs_count: number;
+  version: string;
+}
+
+export interface TraceRecord {
+  id: string;
+  timestamp: string;
+  query: string;
+  route: RoutePath;
+  complexity: number;
+  confidence: number;
+  escalated: boolean;
+  total_latency_ms: number;
+  total_cost_usd: number;
+  tokens_used: number;
+  steps: StepTrace[];
+  baseline_comparison: BaselineComparison;
+}
+
+export interface TelemetryResponse {
+  total_requests: number;
+  avg_latency_ms: number;
+  total_cost_usd: number;
+  baseline_cost_usd: number;
+  cost_saved_pct: number;
+  latency_saved_pct: number;
+  escalation_rate: number;
+  route_breakdown: Record<string, number>;
+  recent_traces: TraceRecord[];
+}
+
+export interface BenchmarkQueryResult {
+  query: string;
+  category: "easy" | "rag" | "high_risk" | "escalation";
+  initial_route: RoutePath;
+  route: RoutePath;
+  complexity: number;
+  confidence: number;
+  escalated: boolean;
+  neuroroute_latency_ms: number;
+  fixed_heavy_latency_ms: number;
+  latency_saved_pct: number;
+  neuroroute_cost_usd: number;
+  fixed_heavy_cost_usd: number;
+  cost_saved_pct: number;
+  tokens_used: number;
+}
+
+export interface BenchmarkResponse {
+  run_id: string;
+  execution_mode: ExecutionMode;
+  total_queries: number;
+  neuroroute_avg_latency_ms: number;
+  fixed_avg_latency_ms: number;
+  latency_saved_pct: number;
+  neuroroute_total_cost_usd: number;
+  fixed_total_cost_usd: number;
+  cost_saved_pct: number;
+  escalation_rate: number;
+  route_breakdown: Record<string, number>;
+  results: BenchmarkQueryResult[];
+  created_at: string;
+}
