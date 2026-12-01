@@ -1,0 +1,99 @@
+"""Milestone 2 verification tests for estimator, RAG, AST sandbox, routing, and escalation."""
+
+from __future__ import annotations
+
+from pathlib import Path
+import sys
+
+from fastapi.testclient import TestClient
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
+
+from estimator import estimate_complexity
+from main import app
+from rag import rag_retriever
+from sandbox import evaluate_expression
+
+
+def test_sandbox_safety_and_math() -> None:
+    ok = evaluate_expression("15% of 2400 + sqrt(144)")
+    assert ok["success"] is True
+    assert ok["result"] == 372.0
+
+    blocked = evaluate_expression("__import__('os').system('echo pwned')")
+    assert blocked["success"] is False
+    assert blocked["result"] is None
+
+
+def test_rag_retrieval() -> None:
+    chunks = rag_retriever.retrieve("What is the PTO annual leave carryover limit?", top_k=2)
+    assert len(chunks) >= 1
+    assert chunks[0].doc_id == "leave_policy.md"
+
+
+def test_budget_preference_shifts_route() -> None:
+    q = "Summarize our API rate limits and retry policy"
+    strict_budget = estimate_complexity(q, budget_preference=0.0)
+    max_accuracy = estimate_complexity(q, budget_preference=1.0)
+    assert strict_budget["pathway"] == "fast"
+    assert max_accuracy["complexity_score"] > strict_budget["complexity_score"]
+
+
+def test_four_routing_scenarios_via_api() -> None:
+    with TestClient(app) as client:
+        # 1. Easy query -> fast path
+        r1 = client.post(
+            "/api/infer",
+            json={"query": "What is the capital of France?", "budget_preference": 0.5},
+        )
+        assert r1.status_code == 200
+        d1 = r1.json()
+        assert d1["route"] == "fast"
+        assert d1["escalated"] is False
+        assert d1["baseline_comparison"]["cost_saved_pct"] > 80.0
+
+        # 2. Policy/docs query -> moderate path with RAG citations
+        r2 = client.post(
+            "/api/infer",
+            json={
+                "query": "What is our company refund window and annual carryover policy?",
+                "budget_preference": 0.5,
+            },
+        )
+        assert r2.status_code == 200
+        d2 = r2.json()
+        assert d2["route"] == "moderate"
+        assert len(d2["rag_sources"]) >= 1
+        assert d2["escalated"] is False
+
+        # 3. Complex calculation/risk query -> high_risk path with tool + verifier
+        r3 = client.post(
+            "/api/infer",
+            json={
+                "query": "Calculate 15% of 2400 and verify the financial compliance impact.",
+                "budget_preference": 0.5,
+            },
+        )
+        assert r3.status_code == 200
+        d3 = r3.json()
+        assert d3["route"] == "high_risk"
+        assert len(d3["tool_outputs"]) >= 1
+        assert d3["tool_outputs"][0]["result"] == 360.0
+        assert d3["verifier_verdict"] is not None
+
+        # 4. Ambiguous/hard query routed initially to fast -> triggers escalated: True
+        r4 = client.post(
+            "/api/infer",
+            json={
+                "query": "Maybe it is unclear whether this edge case should escalate?",
+                "budget_preference": 0.0,
+            },
+        )
+        assert r4.status_code == 200
+        d4 = r4.json()
+        assert d4["initial_route"] == "fast"
+        assert d4["escalated"] is True
+        assert d4["route"] in {"moderate", "high_risk"}
+        assert any(step["node_type"] == "escalation" for step in d4["steps"])

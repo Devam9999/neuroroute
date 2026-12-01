@@ -35,7 +35,7 @@ MODEL_SPECS: dict[TierName, ModelSpec] = {
         display_name="Gemini 2.5 Flash",
         input_cost_per_1k=0.000150,
         output_cost_per_1k=0.000600,
-        target_latency_ms=480.0,
+        target_latency_ms=560.0,
     ),
     "complex": ModelSpec(
         tier="complex",
@@ -43,7 +43,7 @@ MODEL_SPECS: dict[TierName, ModelSpec] = {
         display_name="Gemini 2.5 Pro",
         input_cost_per_1k=0.001250,
         output_cost_per_1k=0.005000,
-        target_latency_ms=1450.0,
+        target_latency_ms=1950.0,
     ),
     "verifier": ModelSpec(
         tier="verifier",
@@ -51,7 +51,7 @@ MODEL_SPECS: dict[TierName, ModelSpec] = {
         display_name="Gemini 2.5 Flash (Verifier)",
         input_cost_per_1k=0.000150,
         output_cost_per_1k=0.000600,
-        target_latency_ms=340.0,
+        target_latency_ms=550.0,
     ),
 }
 

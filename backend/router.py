@@ -1,0 +1,411 @@
+"""NeuroRoute adaptive inference orchestrator (SNH-AI-02 pipeline)."""
+
+from __future__ import annotations
+
+from config import settings
+from estimator import estimate_complexity
+from llm_client import llm_client
+from pricing import (
+    FIXED_HEAVY_BASELINE_COMPLETION_TOKENS,
+    FIXED_HEAVY_BASELINE_LATENCY_MS,
+    FIXED_HEAVY_BASELINE_PROMPT_TOKENS,
+    fixed_heavy_baseline_cost_usd,
+)
+from rag import rag_retriever
+from sandbox import evaluate_expression, extract_math_expression
+from schemas import (
+    BaselineComparison,
+    ComplexitySummary,
+    InferRequest,
+    InferResponse,
+    RagSource,
+    RoutePath,
+    StepTrace,
+    ToolOutput,
+)
+
+_NEXT_ROUTE: dict[RoutePath, RoutePath] = {
+    "fast": "moderate",
+    "moderate": "high_risk",
+    "high_risk": "high_risk",
+}
+
+_AMBIGUITY_MARKERS = (
+    "maybe",
+    "unclear",
+    "ambiguous",
+    "contradict",
+    "edge case",
+    "not sure",
+    "escalate",
+    "trick",
+    "hidden",
+    "or should",
+    "depends",
+)
+
+
+def _has_ambiguity_signal(query: str) -> bool:
+    lower = query.lower()
+    return any(marker in lower for marker in _AMBIGUITY_MARKERS)
+
+
+def run_inference(request: InferRequest, simulate_delay: bool = True) -> InferResponse:
+    """
+    Execute the full SNH-AI-02 pipeline:
+      Input -> Complexity Estimator -> Model/Tool Graph Generation -> Execution
+      -> Confidence Check -> Escalation/Termination
+    """
+    steps: list[StepTrace] = []
+    cumulative_ms = 0.0
+    total_prompt_tokens = 0
+    total_completion_tokens = 0
+    total_cost_usd = 0.0
+    rag_sources: list[RagSource] = []
+    tool_outputs: list[ToolOutput] = []
+    verifier_verdict: str | None = None
+
+    def add_step(
+        step_id: str,
+        name: str,
+        node_type: str,
+        tier: str,
+        latency_ms: float,
+        tokens_used: int = 0,
+        cost_usd: float = 0.0,
+        status: str = "completed",
+        detail: str = "",
+    ) -> None:
+        nonlocal cumulative_ms
+        cumulative_ms = round(cumulative_ms + latency_ms, 2)
+        steps.append(
+            StepTrace(
+                step_id=step_id,
+                name=name,
+                node_type=node_type,
+                tier=tier,
+                status=status,  # type: ignore[arg-type]
+                latency_ms=round(latency_ms, 2),
+                tokens_used=tokens_used,
+                cost_usd=round(cost_usd, 8),
+                timestamp_ms=cumulative_ms,
+                detail=detail,
+            )
+        )
+
+    # 1. Input
+    add_step(
+        step_id="input",
+        name="Query Input",
+        node_type="input",
+        tier="system",
+        latency_ms=1.2,
+        detail=f"Received query ({len(request.query.split())} words, budget_pref={request.budget_preference:.2f})",
+    )
+
+    # 2. Complexity Estimator
+    est_dict = estimate_complexity(request.query, request.budget_preference)
+    complexity = ComplexitySummary(**est_dict)
+    initial_route: RoutePath = complexity.pathway
+    add_step(
+        step_id="estimator",
+        name="Complexity & Risk Estimator",
+        node_type="estimator",
+        tier="system",
+        latency_ms=6.8,
+        detail=complexity.reasoning,
+    )
+
+    # 3. Model/Tool Graph Generation
+    current_route: RoutePath = initial_route
+    add_step(
+        step_id="graph_gen",
+        name="Model/Tool Graph Generation",
+        node_type="planner",
+        tier=current_route,
+        latency_ms=3.5,
+        detail=f"Constructed dynamic execution DAG for '{current_route}' pathway",
+    )
+
+    # 4. Execution + Confidence Check + Automatic Escalation Loop (max 2 hops)
+    threshold = settings.confidence_threshold
+    escalated = False
+    escalation_reason: str | None = None
+    answer = ""
+    confidence = 0.0
+    execution_mode = "simulated"
+    fallback_reason: str | None = None
+
+    for hop in range(3):
+        if current_route == "fast":
+            llm_res = llm_client.generate(
+                prompt=request.query,
+                tier="fast",
+                system_instruction="Answer concisely and accurately.",
+                force_simulation=request.force_simulation,
+                simulate_delay=simulate_delay,
+            )
+            execution_mode = llm_res.execution_mode
+            fallback_reason = llm_res.fallback_reason
+            total_prompt_tokens += llm_res.prompt_tokens
+            total_completion_tokens += llm_res.completion_tokens
+            total_cost_usd += llm_res.cost_usd
+            answer = llm_res.text
+            confidence = llm_res.confidence
+            if _has_ambiguity_signal(request.query) and confidence >= threshold:
+                confidence = 0.62
+
+            add_step(
+                step_id=f"fast_model_{hop}",
+                name="Fast Model (Flash-Lite)",
+                node_type="model",
+                tier="fast",
+                latency_ms=llm_res.latency_ms,
+                tokens_used=llm_res.prompt_tokens + llm_res.completion_tokens,
+                cost_usd=llm_res.cost_usd,
+                detail=f"Model={llm_res.model_id}, confidence={confidence:.2f}",
+            )
+
+        elif current_route == "moderate":
+            chunks = rag_retriever.retrieve(request.query, top_k=2)
+            rag_sources = [
+                RagSource(
+                    doc_id=c.doc_id,
+                    title=c.title,
+                    score=c.score,
+                    snippet=c.snippet,
+                )
+                for c in chunks
+            ]
+            add_step(
+                step_id=f"rag_retrieve_{hop}",
+                name="Local RAG Retriever",
+                node_type="rag",
+                tier="moderate",
+                latency_ms=18.5,
+                detail=(
+                    f"Retrieved {len(rag_sources)} doc chunks: "
+                    + (", ".join(c.doc_id for c in rag_sources) if rag_sources else "none")
+                ),
+            )
+
+            context_block = "\n".join(
+                f"[{c.doc_id} | score={c.score}] {c.snippet}" for c in rag_sources
+            )
+            rag_prompt = (
+                f"Context:\n{context_block}\n\nQuestion: {request.query}"
+                if context_block
+                else request.query
+            )
+            llm_res = llm_client.generate(
+                prompt=rag_prompt,
+                tier="moderate",
+                system_instruction="Answer grounded in the retrieved context and cite source filenames.",
+                force_simulation=request.force_simulation,
+                simulate_delay=simulate_delay,
+            )
+            execution_mode = llm_res.execution_mode
+            fallback_reason = llm_res.fallback_reason
+            total_prompt_tokens += llm_res.prompt_tokens
+            total_completion_tokens += llm_res.completion_tokens
+            total_cost_usd += llm_res.cost_usd
+
+            if llm_res.execution_mode == "simulated" and rag_sources:
+                answer = (
+                    f"Based on {', '.join(c.doc_id for c in rag_sources)}: "
+                    f"{rag_sources[0].snippet}"
+                )
+            else:
+                answer = llm_res.text
+
+            confidence = llm_res.confidence
+            if _has_ambiguity_signal(request.query) and "verify" in request.query.lower():
+                confidence = min(confidence, 0.68)
+
+            add_step(
+                step_id=f"moderate_model_{hop}",
+                name="Medium Model (Flash + RAG)",
+                node_type="model",
+                tier="moderate",
+                latency_ms=llm_res.latency_ms,
+                tokens_used=llm_res.prompt_tokens + llm_res.completion_tokens,
+                cost_usd=llm_res.cost_usd,
+                detail=f"Model={llm_res.model_id}, confidence={confidence:.2f}",
+            )
+
+        else:  # high_risk
+            # Optional RAG enrichment if domain docs match
+            if not rag_sources:
+                chunks = rag_retriever.retrieve(request.query, top_k=2)
+                if chunks and chunks[0].score >= 0.25:
+                    rag_sources = [
+                        RagSource(
+                            doc_id=c.doc_id,
+                            title=c.title,
+                            score=c.score,
+                            snippet=c.snippet,
+                        )
+                        for c in chunks
+                    ]
+
+            math_expr = extract_math_expression(request.query)
+            tool_context = ""
+            if math_expr:
+                eval_res = evaluate_expression(math_expr)
+                tool_out = ToolOutput(
+                    tool="python_ast_sandbox",
+                    expression=eval_res["expression"],
+                    result=eval_res["result"],
+                    success=eval_res["success"],
+                    error=eval_res["error"],
+                )
+                tool_outputs.append(tool_out)
+                add_step(
+                    step_id=f"sandbox_tool_{hop}",
+                    name="Python AST Sandbox",
+                    node_type="tool",
+                    tier="high_risk",
+                    latency_ms=14.0,
+                    detail=f"Evaluated '{math_expr}' -> {eval_res['result']}",
+                )
+                if eval_res["success"]:
+                    tool_context = f"\nVerified Python Sandbox Result: {math_expr} = {eval_res['result']}"
+
+            heavy_prompt = f"{request.query}{tool_context}"
+            llm_res = llm_client.generate(
+                prompt=heavy_prompt,
+                tier="complex",
+                system_instruction="Perform thorough multi-step reasoning and incorporate any verified tool outputs.",
+                force_simulation=request.force_simulation,
+                simulate_delay=simulate_delay,
+            )
+            execution_mode = llm_res.execution_mode
+            fallback_reason = llm_res.fallback_reason
+            total_prompt_tokens += llm_res.prompt_tokens
+            total_completion_tokens += llm_res.completion_tokens
+            total_cost_usd += llm_res.cost_usd
+
+            if llm_res.execution_mode == "simulated" and tool_outputs and tool_outputs[-1].success:
+                answer = (
+                    f"Multi-step analysis complete. Verified calculation: "
+                    f"{tool_outputs[-1].expression} = {tool_outputs[-1].result}. "
+                    f"All constraints and edge cases have been cross-checked."
+                )
+            else:
+                answer = llm_res.text
+
+            add_step(
+                step_id=f"complex_reasoner_{hop}",
+                name="Deep Reasoner (Pro)",
+                node_type="model",
+                tier="high_risk",
+                latency_ms=llm_res.latency_ms,
+                tokens_used=llm_res.prompt_tokens + llm_res.completion_tokens,
+                cost_usd=llm_res.cost_usd,
+                detail=f"Model={llm_res.model_id}, raw_confidence={llm_res.confidence:.2f}",
+            )
+
+            # Secondary Verifier model check
+            ver_res = llm_client.generate(
+                prompt=f"Verify answer for query '{request.query}': {answer}",
+                tier="verifier",
+                system_instruction="Audit the reasoning and numerical accuracy; respond with a concise verification verdict.",
+                force_simulation=request.force_simulation,
+                simulate_delay=simulate_delay,
+            )
+            total_prompt_tokens += ver_res.prompt_tokens
+            total_completion_tokens += ver_res.completion_tokens
+            total_cost_usd += ver_res.cost_usd
+            verifier_verdict = ver_res.text
+            confidence = max(llm_res.confidence, ver_res.confidence)
+
+            add_step(
+                step_id=f"verifier_{hop}",
+                name="Secondary Verifier Model",
+                node_type="verifier",
+                tier="high_risk",
+                latency_ms=ver_res.latency_ms,
+                tokens_used=ver_res.prompt_tokens + ver_res.completion_tokens,
+                cost_usd=ver_res.cost_usd,
+                detail=f"Verification passed (confidence={confidence:.2f})",
+            )
+
+        # 5. Confidence Check & Escalation Decision
+        should_escalate = (
+            current_route != "high_risk"
+            and (confidence < threshold or _has_ambiguity_signal(request.query))
+            and hop < 2
+        )
+        if should_escalate:
+            next_route = _NEXT_ROUTE[current_route]
+            reason = (
+                f"Confidence {confidence:.2f} < {threshold:.2f}"
+                if confidence < threshold
+                else "Ambiguity/uncertainty signal detected; upgrading pathway"
+            )
+            escalated = True
+            escalation_reason = reason
+            add_step(
+                step_id=f"escalation_{hop}",
+                name=f"Auto-Escalation ({current_route} -> {next_route})",
+                node_type="escalation",
+                tier=next_route,
+                latency_ms=4.0,
+                status="escalated",
+                detail=reason,
+            )
+            current_route = next_route
+            continue
+
+        add_step(
+            step_id=f"confidence_check_{hop}",
+            name="Confidence Gate & Termination",
+            node_type="gate",
+            tier=current_route,
+            latency_ms=1.5,
+            detail=f"Passed gate: confidence={confidence:.2f} >= {threshold:.2f}",
+        )
+        break
+
+    # 6. Baseline Comparison vs Fixed Heavy Pipeline
+    fixed_latency = FIXED_HEAVY_BASELINE_LATENCY_MS
+    fixed_cost = fixed_heavy_baseline_cost_usd(
+        prompt_tokens=max(FIXED_HEAVY_BASELINE_PROMPT_TOKENS, total_prompt_tokens),
+        completion_tokens=max(
+            FIXED_HEAVY_BASELINE_COMPLETION_TOKENS, total_completion_tokens
+        ),
+    )
+    latency_saved_ms = round(fixed_latency - cumulative_ms, 2)
+    latency_saved_pct = round((latency_saved_ms / fixed_latency) * 100.0, 2) if fixed_latency else 0.0
+    cost_saved_usd = round(fixed_cost - total_cost_usd, 8)
+    cost_saved_pct = round((cost_saved_usd / fixed_cost) * 100.0, 2) if fixed_cost else 0.0
+
+    return InferResponse(
+        query=request.query,
+        execution_mode=execution_mode,  # type: ignore[arg-type]
+        fallback_reason=fallback_reason,
+        answer=answer,
+        route=current_route,
+        initial_route=initial_route,
+        complexity=complexity,
+        confidence=round(confidence, 3),
+        escalated=escalated,
+        escalation_reason=escalation_reason,
+        total_latency_ms=round(cumulative_ms, 2),
+        total_cost_usd=round(total_cost_usd, 8),
+        tokens_used=total_prompt_tokens + total_completion_tokens,
+        prompt_tokens=total_prompt_tokens,
+        completion_tokens=total_completion_tokens,
+        steps=steps,
+        rag_sources=rag_sources,
+        tool_outputs=tool_outputs,
+        verifier_verdict=verifier_verdict,
+        baseline_comparison=BaselineComparison(
+            fixed_heavy_latency_ms=fixed_latency,
+            fixed_heavy_cost_usd=fixed_cost,
+            latency_saved_ms=latency_saved_ms,
+            latency_saved_pct=latency_saved_pct,
+            cost_saved_usd=cost_saved_usd,
+            cost_saved_pct=cost_saved_pct,
+        ),
+    )

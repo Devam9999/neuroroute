@@ -9,7 +9,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from config import settings
 from database import check_db_ready, init_db
-from schemas import HealthResponse
+from router import run_inference
+from schemas import HealthResponse, InferRequest, InferResponse
 
 
 @asynccontextmanager
@@ -51,3 +52,9 @@ def health_check() -> HealthResponse:
         db_ready=check_db_ready(),
         knowledge_docs_count=docs_count,
     )
+
+
+@app.post("/api/infer", response_model=InferResponse, tags=["inference"])
+def infer(request: InferRequest) -> InferResponse:
+    """Run adaptive NeuroRoute inference with dynamic routing and confidence escalation."""
+    return run_inference(request)
