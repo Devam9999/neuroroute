@@ -7,3 +7,4 @@
   2. Inspect recent deployment commits and error logs.
   3. Roll back recent changes or shift traffic away from degraded region.
 - **Post-Mortem:** Blameless RCA document must be published within 48 hours of Sev-1/Sev-2 resolution with concrete action items.
+- **SLA & Escalation Matrix:** Sev-1 pages Secondary On-Call after 10 minutes unacknowledged; customer status page updates are required every 30 minutes until resolved.
