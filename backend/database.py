@@ -1,13 +1,22 @@
-"""Local SQLite database initialization and connection helpers."""
+"""Local SQLite database initialization, trace persistence, and telemetry queries."""
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
 from config import settings
+from schemas import (
+    BaselineComparison,
+    BenchmarkResponse,
+    InferResponse,
+    StepTrace,
+    TelemetryResponse,
+    TraceRecord,
+)
 
 
 def get_connection(db_path: Path | None = None) -> sqlite3.Connection:
@@ -33,25 +42,28 @@ def db_session(db_path: Path | None = None) -> Iterator[sqlite3.Connection]:
 def init_db(db_path: Path | None = None) -> None:
     """Create NeuroRoute SQLite tables if they do not already exist."""
     with db_session(db_path) as conn:
+        cols = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(traces)").fetchall()
+        }
+        if cols and "id" not in cols:
+            conn.execute("DROP TABLE IF EXISTS traces")
+
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS traces (
-                trace_id TEXT PRIMARY KEY,
+                id TEXT PRIMARY KEY,
+                timestamp TEXT NOT NULL,
                 query TEXT NOT NULL,
-                execution_mode TEXT NOT NULL,
-                initial_tier TEXT NOT NULL,
-                final_tier TEXT NOT NULL,
-                escalated INTEGER NOT NULL,
+                route TEXT NOT NULL,
+                complexity REAL NOT NULL,
                 confidence REAL NOT NULL,
+                escalated INTEGER NOT NULL,
                 total_latency_ms REAL NOT NULL,
-                total_tokens INTEGER NOT NULL,
-                estimated_cost_usd REAL NOT NULL,
-                fixed_heavy_baseline_latency_ms REAL NOT NULL,
-                fixed_heavy_baseline_cost_usd REAL NOT NULL,
-                latency_saved_pct REAL NOT NULL,
-                cost_saved_pct REAL NOT NULL,
-                payload_json TEXT NOT NULL,
-                created_at TEXT NOT NULL
+                total_cost_usd REAL NOT NULL,
+                tokens_used INTEGER NOT NULL,
+                steps_json TEXT NOT NULL,
+                baseline_json TEXT NOT NULL
             )
             """
         )
@@ -82,3 +94,197 @@ def check_db_ready(db_path: Path | None = None) -> bool:
         return True
     except sqlite3.Error:
         return False
+
+
+def save_trace(response: InferResponse, db_path: Path | None = None) -> None:
+    """Persist an inference trace into the SQLite traces table."""
+    steps_json = json.dumps([step.model_dump() for step in response.steps])
+    baseline_json = json.dumps(response.baseline_comparison.model_dump())
+
+    with db_session(db_path) as conn:
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO traces (
+                id,
+                timestamp,
+                query,
+                route,
+                complexity,
+                confidence,
+                escalated,
+                total_latency_ms,
+                total_cost_usd,
+                tokens_used,
+                steps_json,
+                baseline_json
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                response.trace_id,
+                response.created_at,
+                response.query,
+                response.route,
+                response.complexity.complexity_score,
+                response.confidence,
+                1 if response.escalated else 0,
+                response.total_latency_ms,
+                response.total_cost_usd,
+                response.tokens_used,
+                steps_json,
+                baseline_json,
+            ),
+        )
+
+
+def get_telemetry(
+    db_path: Path | None = None, recent_limit: int = 25
+) -> TelemetryResponse:
+    """Compute aggregate KPIs across all persisted traces and return recent traces."""
+    route_breakdown: dict[str, int] = {"fast": 0, "moderate": 0, "high_risk": 0}
+
+    with db_session(db_path) as conn:
+        rows = conn.execute(
+            """
+            SELECT
+                id,
+                timestamp,
+                query,
+                route,
+                complexity,
+                confidence,
+                escalated,
+                total_latency_ms,
+                total_cost_usd,
+                tokens_used,
+                steps_json,
+                baseline_json
+            FROM traces
+            ORDER BY timestamp DESC, rowid DESC
+            """
+        ).fetchall()
+
+    total_requests = len(rows)
+    if total_requests == 0:
+        return TelemetryResponse(
+            total_requests=0,
+            avg_latency_ms=0.0,
+            total_cost_usd=0.0,
+            baseline_cost_usd=0.0,
+            cost_saved_pct=0.0,
+            latency_saved_pct=0.0,
+            escalation_rate=0.0,
+            route_breakdown=route_breakdown,
+            recent_traces=[],
+        )
+
+    total_latency_ms = 0.0
+    total_cost_usd = 0.0
+    baseline_cost_usd = 0.0
+    baseline_latency_ms = 0.0
+    escalated_count = 0
+    recent_traces: list[TraceRecord] = []
+
+    for idx, row in enumerate(rows):
+        route = row["route"]
+        route_breakdown[route] = route_breakdown.get(route, 0) + 1
+
+        lat = float(row["total_latency_ms"])
+        cost = float(row["total_cost_usd"])
+        total_latency_ms += lat
+        total_cost_usd += cost
+
+        if int(row["escalated"]):
+            escalated_count += 1
+
+        baseline_data = json.loads(row["baseline_json"])
+        baseline_cost_usd += float(baseline_data.get("fixed_heavy_cost_usd", 0.0))
+        baseline_latency_ms += float(baseline_data.get("fixed_heavy_latency_ms", 0.0))
+
+        if idx < recent_limit:
+            steps_data = json.loads(row["steps_json"])
+            recent_traces.append(
+                TraceRecord(
+                    id=row["id"],
+                    timestamp=row["timestamp"],
+                    query=row["query"],
+                    route=route,
+                    complexity=float(row["complexity"]),
+                    confidence=float(row["confidence"]),
+                    escalated=bool(row["escalated"]),
+                    total_latency_ms=lat,
+                    total_cost_usd=cost,
+                    tokens_used=int(row["tokens_used"]),
+                    steps=[StepTrace(**s) for s in steps_data],
+                    baseline_comparison=BaselineComparison(**baseline_data),
+                )
+            )
+
+    avg_latency_ms = round(total_latency_ms / total_requests, 2)
+    total_cost_rounded = round(total_cost_usd, 8)
+    baseline_cost_rounded = round(baseline_cost_usd, 8)
+
+    cost_saved_pct = (
+        round(((baseline_cost_usd - total_cost_usd) / baseline_cost_usd) * 100.0, 2)
+        if baseline_cost_usd > 0
+        else 0.0
+    )
+    latency_saved_pct = (
+        round(
+            ((baseline_latency_ms - total_latency_ms) / baseline_latency_ms) * 100.0,
+            2,
+        )
+        if baseline_latency_ms > 0
+        else 0.0
+    )
+    escalation_rate = round((escalated_count / total_requests) * 100.0, 2)
+
+    return TelemetryResponse(
+        total_requests=total_requests,
+        avg_latency_ms=avg_latency_ms,
+        total_cost_usd=total_cost_rounded,
+        baseline_cost_usd=baseline_cost_rounded,
+        cost_saved_pct=cost_saved_pct,
+        latency_saved_pct=latency_saved_pct,
+        escalation_rate=escalation_rate,
+        route_breakdown=route_breakdown,
+        recent_traces=recent_traces,
+    )
+
+
+def save_benchmark_run(
+    benchmark: BenchmarkResponse, db_path: Path | None = None
+) -> None:
+    """Persist a benchmark suite run into the SQLite benchmark_runs table."""
+    with db_session(db_path) as conn:
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO benchmark_runs (
+                run_id,
+                execution_mode,
+                total_queries,
+                neuroroute_avg_latency_ms,
+                fixed_avg_latency_ms,
+                latency_saved_pct,
+                neuroroute_total_cost_usd,
+                fixed_total_cost_usd,
+                cost_saved_pct,
+                payload_json,
+                created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                benchmark.run_id,
+                benchmark.execution_mode,
+                benchmark.total_queries,
+                benchmark.neuroroute_avg_latency_ms,
+                benchmark.fixed_avg_latency_ms,
+                benchmark.latency_saved_pct,
+                benchmark.neuroroute_total_cost_usd,
+                benchmark.fixed_total_cost_usd,
+                benchmark.cost_saved_pct,
+                benchmark.model_dump_json(),
+                benchmark.created_at,
+            ),
+        )

@@ -102,3 +102,73 @@ class HealthResponse(BaseModel):
     db_ready: bool
     knowledge_docs_count: int
     version: str = "0.1.0"
+
+
+class TraceRecord(BaseModel):
+    id: str
+    timestamp: str
+    query: str
+    route: RoutePath
+    complexity: float
+    confidence: float
+    escalated: bool
+    total_latency_ms: float
+    total_cost_usd: float
+    tokens_used: int
+    steps: list[StepTrace] = Field(default_factory=list)
+    baseline_comparison: BaselineComparison
+
+
+class TelemetryResponse(BaseModel):
+    total_requests: int
+    avg_latency_ms: float
+    total_cost_usd: float
+    baseline_cost_usd: float
+    cost_saved_pct: float
+    latency_saved_pct: float
+    escalation_rate: float
+    route_breakdown: dict[str, int]
+    recent_traces: list[TraceRecord] = Field(default_factory=list)
+
+
+BenchmarkCategory = Literal["easy", "rag", "high_risk", "escalation"]
+
+
+class BenchmarkRequest(BaseModel):
+    force_simulation: bool = False
+    budget_preference: float = Field(default=0.5, ge=0.0, le=1.0)
+
+
+class BenchmarkQueryResult(BaseModel):
+    query: str
+    category: BenchmarkCategory
+    initial_route: RoutePath
+    route: RoutePath
+    complexity: float
+    confidence: float
+    escalated: bool
+    neuroroute_latency_ms: float
+    fixed_heavy_latency_ms: float
+    latency_saved_pct: float
+    neuroroute_cost_usd: float
+    fixed_heavy_cost_usd: float
+    cost_saved_pct: float
+    tokens_used: int
+
+
+class BenchmarkResponse(BaseModel):
+    run_id: str = Field(default_factory=lambda: str(uuid4()))
+    execution_mode: ExecutionMode
+    total_queries: int
+    neuroroute_avg_latency_ms: float
+    fixed_avg_latency_ms: float
+    latency_saved_pct: float
+    neuroroute_total_cost_usd: float
+    fixed_total_cost_usd: float
+    cost_saved_pct: float
+    escalation_rate: float
+    route_breakdown: dict[str, int]
+    results: list[BenchmarkQueryResult] = Field(default_factory=list)
+    created_at: str = Field(
+        default_factory=lambda: datetime.now(timezone.utc).isoformat()
+    )
