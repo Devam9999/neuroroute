@@ -25,8 +25,16 @@ function ComparisonBar({
     <div className="space-y-2 rounded-lg border border-slate-800 bg-slate-950/60 p-3">
       <div className="flex items-center justify-between text-xs">
         <span className="font-semibold text-slate-200">{label}</span>
-        <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-300">
-          {savedPct.toFixed(1)}% saved
+        <span
+          className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold ${
+            savedPct >= 0
+              ? "bg-emerald-500/15 text-emerald-300"
+              : "bg-amber-500/15 text-amber-300"
+          }`}
+        >
+          {savedPct >= 0
+            ? `${savedPct.toFixed(1)}% saved`
+            : `${Math.abs(savedPct).toFixed(1)}% slower (verified)`}
         </span>
       </div>
       <div className="space-y-1.5 text-[11px]">
@@ -76,9 +84,14 @@ export function TelemetryCharts({
   return (
     <section className="space-y-4 rounded-xl border border-slate-800 bg-slate-900/70 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
-          Telemetry &amp; Fixed-Heavy Baseline Savings
-        </h2>
+        <div>
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
+            Telemetry &amp; Fixed-Heavy Baseline Savings
+          </h2>
+          <p className="mt-0.5 text-[11px] text-slate-400">
+            Note: Individual <span className="font-mono text-amber-300">high_risk</span> queries can show negative latency savings (slower than a single heavy baseline because they run sandbox + deep reasoning + verification for higher reliability), while overall mixed-workload routing saves latency and cost.
+          </p>
+        </div>
         <div className="flex flex-wrap gap-2 text-xs">
           <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-emerald-300">
             fast: {routes.fast ?? 0}

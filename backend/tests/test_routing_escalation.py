@@ -39,6 +39,7 @@ def test_budget_preference_shifts_route() -> None:
     max_accuracy = estimate_complexity(q, budget_preference=1.0)
     assert strict_budget["pathway"] == "fast"
     assert max_accuracy["complexity_score"] > strict_budget["complexity_score"]
+    assert estimate_complexity("What is 2 + 2?", budget_preference=0.5)["pathway"] == "fast"
 
 
 def test_four_routing_scenarios_via_api() -> None:

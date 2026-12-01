@@ -66,6 +66,11 @@ _MATH_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
+_TRIVIAL_ARITHMETIC = re.compile(
+    r"^\s*(?:what\s+is\s+)?\d{1,4}\s*[\+\-\*\/]\s*\d{1,4}\s*\??\s*$",
+    re.IGNORECASE,
+)
+
 
 def estimate_complexity(query: str, budget_preference: float = 0.5) -> dict:
     """
@@ -110,8 +115,18 @@ def estimate_complexity(query: str, budget_preference: float = 0.5) -> dict:
         signals.append(f"high_risk:{','.join(risk_hits[:3])}")
 
     if _MATH_PATTERN.search(q):
-        score += 0.30
-        signals.append("numeric_computation")
+        is_trivial_math = (
+            bool(_TRIVIAL_ARITHMETIC.match(q))
+            and not doc_hits
+            and not risk_hits
+            and budget_pref <= 0.6
+        )
+        if is_trivial_math:
+            score += 0.08
+            signals.append("trivial_arithmetic")
+        else:
+            score += 0.30
+            signals.append("numeric_computation")
 
     # Budget preference adjustment (-0.20 at 0.0 cost-saving, +0.22 at 1.0 max-accuracy)
     budget_shift = (budget_pref - 0.5) * 0.42
