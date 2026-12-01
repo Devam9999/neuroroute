@@ -1,0 +1,44 @@
+"""Centralized application configuration loaded from .env."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+BASE_DIR = Path(__file__).resolve().parent
+load_dotenv(BASE_DIR / ".env")
+
+
+def _parse_bool(value: str | None, default: bool = False) -> bool:
+    if value is None:
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+@dataclass(frozen=True)
+class Settings:
+    """Immutable runtime settings for the NeuroRoute backend."""
+
+    base_dir: Path = BASE_DIR
+    gemini_api_key: str = os.getenv("GEMINI_API_KEY", "").strip()
+    force_simulation: bool = _parse_bool(os.getenv("FORCE_SIMULATION"), default=False)
+    db_path: Path = BASE_DIR / os.getenv("DB_PATH", "data/neuroroute.db")
+    docs_dir: Path = BASE_DIR / os.getenv("DOCS_DIR", "data/docs")
+    confidence_threshold: float = float(os.getenv("CONFIDENCE_THRESHOLD", "0.75"))
+    cors_origins: tuple[str, ...] = tuple(
+        origin.strip()
+        for origin in os.getenv(
+            "CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
+        ).split(",")
+        if origin.strip()
+    )
+
+    @property
+    def gemini_configured(self) -> bool:
+        return bool(self.gemini_api_key) and not self.force_simulation
+
+
+settings = Settings()
