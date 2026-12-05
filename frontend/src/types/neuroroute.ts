@@ -131,7 +131,19 @@ export interface PolicyCategoryStats {
   escalations: number;
   escalation_rate: number;
   dynamic_threshold: number;
+  rated_count?: number;
+  correct_count?: number;
+  user_accuracy?: number | null;
   updated_at: string;
+}
+
+export interface FeedbackResponse {
+  status: "ok";
+  trace_id: string;
+  category: string;
+  correct: boolean;
+  new_threshold: number;
+  user_accuracy: number | null;
 }
 
 export interface PolicyResetResponse {

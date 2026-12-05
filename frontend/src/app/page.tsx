@@ -11,6 +11,8 @@ import {
   ShieldAlert,
   Sparkles,
   Terminal,
+  ThumbsDown,
+  ThumbsUp,
   Zap,
 } from "lucide-react";
 import { PathwayGraph } from "@/components/PathwayGraph";
@@ -24,6 +26,7 @@ import {
   runBenchmark,
   runInference,
   streamInference,
+  submitFeedback,
   trainRouter,
 } from "@/lib/api";
 import type {
@@ -102,6 +105,8 @@ export default function NeuroRouteDashboard() {
   );
   const [benchmark, setBenchmark] = useState<BenchmarkResponse | null>(null);
   const [expandedDocs, setExpandedDocs] = useState<Record<string, boolean>>({});
+  const [feedbackNote, setFeedbackNote] = useState<string>("");
+  const [feedbackSent, setFeedbackSent] = useState<boolean | null>(null);
 
   const loadInitialData = async () => {
     try {
@@ -136,6 +141,8 @@ export default function NeuroRouteDashboard() {
     setResult(null);
     setStreamingSteps([]);
     setStreamingAnswer("");
+    setFeedbackNote("");
+    setFeedbackSent(null);
     try {
       const parsedCost = parseFloat(maxCostUsd);
       const parsedLat = parseFloat(maxLatencyMs);
@@ -218,6 +225,26 @@ export default function NeuroRouteDashboard() {
 
   const toggleDoc = (docId: string) => {
     setExpandedDocs((prev) => ({ ...prev, [docId]: !prev[docId] }));
+  };
+
+  const handleFeedback = async (correct: boolean) => {
+    if (!result) return;
+    try {
+      await submitFeedback({
+        trace_id: result.trace_id,
+        correct,
+        ...(feedbackNote.trim() ? { note: feedbackNote.trim() } : {}),
+      });
+      setFeedbackSent(correct);
+      const [updatedTel, updatedHist] = await Promise.all([
+        fetchTelemetry(),
+        fetchPolicyHistory(),
+      ]);
+      setTelemetry(updatedTel);
+      setPolicyHistory(updatedHist.history);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Feedback failed");
+    }
   };
 
   return (
@@ -498,6 +525,43 @@ export default function NeuroRouteDashboard() {
                 <p className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-100">
                   {result.answer}
                 </p>
+                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-zinc-800/80 pt-2.5">
+                  <span className="text-[11px] text-zinc-500">Rate answer:</span>
+                  <button
+                    type="button"
+                    onClick={() => void handleFeedback(true)}
+                    disabled={feedbackSent !== null}
+                    className={`inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] transition ${
+                      feedbackSent === true
+                        ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                        : "border-zinc-800 bg-[#111113] text-zinc-300 hover:border-zinc-600"
+                    }`}
+                  >
+                    <ThumbsUp className="h-3 w-3" />
+                    Correct
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleFeedback(false)}
+                    disabled={feedbackSent !== null}
+                    className={`inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] transition ${
+                      feedbackSent === false
+                        ? "border-rose-500/40 bg-rose-500/15 text-rose-300"
+                        : "border-zinc-800 bg-[#111113] text-zinc-300 hover:border-zinc-600"
+                    }`}
+                  >
+                    <ThumbsDown className="h-3 w-3" />
+                    Incorrect
+                  </button>
+                  <input
+                    type="text"
+                    value={feedbackNote}
+                    onChange={(e) => setFeedbackNote(e.target.value)}
+                    disabled={feedbackSent !== null}
+                    placeholder="Optional feedback note…"
+                    className="min-w-[160px] flex-1 rounded border border-zinc-800 bg-[#111113] px-2 py-1 text-[11px] text-zinc-200 placeholder-zinc-600 focus:border-zinc-600 focus:outline-none"
+                  />
+                </div>
               </div>
 
               {/* Evidence Output (RAG Citations + AST Sandbox + Verifier) */}

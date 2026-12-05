@@ -1,5 +1,6 @@
 import type {
   BenchmarkResponse,
+  FeedbackResponse,
   HealthResponse,
   InferRequest,
   InferResponse,
@@ -170,4 +171,15 @@ export function trainRouter(): Promise<RouterStatusResponse> {
     },
     true
   );
+}
+
+export function submitFeedback(payload: {
+  trace_id: string;
+  correct: boolean;
+  note?: string;
+}): Promise<FeedbackResponse> {
+  return apiFetch<FeedbackResponse>("/api/feedback", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }

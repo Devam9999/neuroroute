@@ -104,6 +104,24 @@ def init_db(db_path: Path | None = None) -> None:
                 category TEXT NOT NULL,
                 escalated INTEGER NOT NULL,
                 correct INTEGER NULL,
+                trace_id TEXT NULL,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        pe_cols = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(policy_events)").fetchall()
+        }
+        if "trace_id" not in pe_cols:
+            conn.execute("ALTER TABLE policy_events ADD COLUMN trace_id TEXT NULL")
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS feedback (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                trace_id TEXT NOT NULL,
+                correct INTEGER NOT NULL,
+                note TEXT,
                 created_at TEXT NOT NULL
             )
             """

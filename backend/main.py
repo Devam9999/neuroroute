@@ -26,11 +26,13 @@ from database import (
 )
 from learned_router import get_router_status, train_router
 import llm_client as llm_client_mod
-from policy import get_policy_history, reset_policies
+from policy import get_policy_history, record_feedback, reset_policies
 from router import iter_inference, run_inference
 from schemas import (
     BenchmarkRequest,
     BenchmarkResponse,
+    FeedbackRequest,
+    FeedbackResponse,
     HealthMode,
     HealthResponse,
     InferRequest,
@@ -191,6 +193,23 @@ def policy_reset(
 def policy_history(category: str | None = None) -> PolicyHistoryResponse:
     """Return threshold adaptation history entries, optionally filtered by category."""
     return PolicyHistoryResponse(history=get_policy_history(category=category))
+
+
+@app.post("/api/feedback", response_model=FeedbackResponse, tags=["feedback"])
+def submit_feedback(payload: FeedbackRequest) -> FeedbackResponse:
+    """Record user correctness feedback and adapt policy thresholds on missed escalations."""
+    category, new_threshold, user_acc = record_feedback(
+        trace_id=payload.trace_id,
+        correct=payload.correct,
+        note=payload.note,
+    )
+    return FeedbackResponse(
+        trace_id=payload.trace_id,
+        category=category,
+        correct=payload.correct,
+        new_threshold=new_threshold,
+        user_accuracy=user_acc,
+    )
 
 
 @app.delete("/api/cache", tags=["cache"])

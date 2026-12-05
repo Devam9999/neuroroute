@@ -332,6 +332,14 @@ export function TelemetryCharts({
                     {(p.escalation_rate * 100).toFixed(0)}% esc ({p.escalations})
                   </span>
                 </div>
+                <div className="mt-1 flex items-center justify-between font-mono text-[10px] tabular-nums text-zinc-500">
+                  <span>User accuracy</span>
+                  <span className="text-zinc-300">
+                    {p.user_accuracy !== null && p.user_accuracy !== undefined
+                      ? `${(p.user_accuracy * 100).toFixed(0)}% (${p.correct_count ?? 0}/${p.rated_count ?? 0})`
+                      : "—"}
+                  </span>
+                </div>
               </div>
             );
           })}

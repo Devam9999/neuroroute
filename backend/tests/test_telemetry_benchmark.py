@@ -354,3 +354,44 @@ def test_measured_ab_benchmark(
         assert all(item["heavy_answer"] for item in body["results"])
     finally:
         main_mod.limiter._storage.reset()
+
+
+def test_feedback_lowers_threshold_and_updates_accuracy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    test_db = tmp_path / "feedback_test.db"
+    monkeypatch.setattr(database, "settings", replace(settings, db_path=test_db))
+
+    with TestClient(app) as client:
+        r1 = client.post(
+            "/api/infer",
+            json={"query": "What is the capital of France?", "force_simulation": True},
+        )
+        assert r1.status_code == 200
+        d1 = r1.json()
+        assert d1["route"] == "fast"
+
+        fb = client.post(
+            "/api/feedback",
+            json={
+                "trace_id": d1["trace_id"],
+                "correct": False,
+                "note": "Missed nuance",
+            },
+        )
+        assert fb.status_code == 200
+        fb_body = fb.json()
+        assert fb_body["category"] == "simple"
+        assert fb_body["new_threshold"] < 0.75
+        assert fb_body["user_accuracy"] == 0.0
+
+        tel = client.get("/api/telemetry").json()
+        simple_pol = next(
+            p for p in tel["learned_policies"] if p["category"] == "simple"
+        )
+        assert simple_pol["dynamic_threshold"] == fb_body["new_threshold"]
+        assert simple_pol["user_accuracy"] == 0.0
+        assert simple_pol["rated_count"] == 1
+
+        hist = client.get("/api/policy/history?category=simple").json()["history"]
+        assert any(h["reason"] == "feedback" for h in hist)

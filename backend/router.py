@@ -822,7 +822,9 @@ def iter_inference(
     )
 
     if learn_policy:
-        record_policy_outcome(policy_category, escalated)
+        record_policy_outcome(
+            policy_category, escalated, trace_id=response.trace_id
+        )
     should_cache = effective_use_cache and not (
         execution_mode == "simulated" and not request.force_simulation
     )

@@ -144,7 +144,25 @@ class PolicyCategoryStats(BaseModel):
     escalations: int
     escalation_rate: float
     dynamic_threshold: float
+    rated_count: int = 0
+    correct_count: int = 0
+    user_accuracy: float | None = None
     updated_at: str
+
+
+class FeedbackRequest(BaseModel):
+    trace_id: str = Field(..., min_length=1)
+    correct: bool
+    note: str | None = Field(default=None, max_length=500)
+
+
+class FeedbackResponse(BaseModel):
+    status: Literal["ok"] = "ok"
+    trace_id: str
+    category: str
+    correct: bool
+    new_threshold: float
+    user_accuracy: float | None = None
 
 
 class PolicyResetResponse(BaseModel):
