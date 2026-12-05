@@ -1,5 +1,7 @@
 import type {
   BenchmarkResponse,
+  DocsListResponse,
+  DocUploadResponse,
   FeedbackResponse,
   HealthResponse,
   InferRequest,
@@ -207,4 +209,22 @@ export function submitFeedback(payload: {
     method: "POST",
     body: JSON.stringify(payload),
   });
+}
+
+export function fetchDocs(): Promise<DocsListResponse> {
+  return apiFetch<DocsListResponse>("/api/docs", { cache: "no-store" });
+}
+
+export async function uploadDoc(file: File): Promise<DocUploadResponse> {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await fetch(`${API_BASE}/api/docs/upload`, {
+    method: "POST",
+    body: form,
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new Error(`Upload ${res.status}: ${text || res.statusText}`);
+  }
+  return (await res.json()) as DocUploadResponse;
 }

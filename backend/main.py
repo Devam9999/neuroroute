@@ -4,8 +4,19 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 import json
+from pathlib import Path
+import re
 
-from fastapi import BackgroundTasks, Body, FastAPI, Header, HTTPException, Request
+from fastapi import (
+    BackgroundTasks,
+    Body,
+    FastAPI,
+    File,
+    Header,
+    HTTPException,
+    Request,
+    UploadFile,
+)
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from slowapi import Limiter, _rate_limit_exceeded_handler
@@ -27,10 +38,14 @@ from database import (
 from learned_router import get_router_status, train_router
 import llm_client as llm_client_mod
 from policy import get_policy_history, record_feedback, reset_policies
+from rag import rag_retriever
 from router import iter_inference, run_inference
 from schemas import (
     BenchmarkRequest,
     BenchmarkResponse,
+    DocInfo,
+    DocsListResponse,
+    DocUploadResponse,
     FeedbackRequest,
     FeedbackResponse,
     HealthMode,
@@ -86,11 +101,7 @@ app.add_middleware(
 @app.get("/api/health", response_model=HealthResponse, tags=["system"])
 def health_check(probe: bool = False) -> HealthResponse:
     """Return service health, live/degraded/simulated mode, DB readiness, and RAG doc count."""
-    docs_count = (
-        len(list(settings.docs_dir.glob("*.md")))
-        if settings.docs_dir.exists()
-        else 0
-    )
+    docs_count = len(rag_retriever.list_documents())
     gemini_configured = llm_client_mod.settings.gemini_configured
     if probe and gemini_configured:
         llm_client_mod.llm_client.generate(
@@ -253,3 +264,48 @@ def benchmark(
     result = run_benchmark_suite(payload)
     save_benchmark_run(result)
     return result
+
+
+@app.get("/api/docs", response_model=DocsListResponse, tags=["docs"])
+def list_docs() -> DocsListResponse:
+    """List indexed local knowledge base documents."""
+    return DocsListResponse(
+        docs=[DocInfo(**d) for d in rag_retriever.list_documents()]
+    )
+
+
+@app.post("/api/docs/upload", response_model=DocUploadResponse, tags=["docs"])
+async def upload_doc(file: UploadFile = File(...)) -> DocUploadResponse:
+    """Upload a .md or .txt document into data/docs/ and reload the TF-IDF index."""
+    raw_name = Path(file.filename or "").name
+    safe_name = re.sub(r"[^a-zA-Z0-9._-]", "_", raw_name).lstrip(".")
+    suffix = Path(safe_name).suffix.lower()
+    if not safe_name or suffix not in {".md", ".txt"}:
+        raise HTTPException(
+            status_code=400, detail="Only .md and .txt files are supported"
+        )
+
+    content_bytes = await file.read()
+    if not content_bytes or len(content_bytes) > 512 * 1024:
+        raise HTTPException(
+            status_code=400, detail="File must be non-empty and under 512 KB"
+        )
+    try:
+        text = content_bytes.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise HTTPException(
+            status_code=400, detail="File must be valid UTF-8 text"
+        ) from exc
+
+    docs_root = rag_retriever.docs_dir.resolve()
+    docs_root.mkdir(parents=True, exist_ok=True)
+    target = (docs_root / safe_name).resolve()
+    if target.parent != docs_root:
+        raise HTTPException(status_code=400, detail="Invalid filename")
+
+    target.write_text(text, encoding="utf-8")
+    rag_retriever.reload()
+    docs = rag_retriever.list_documents()
+    uploaded = next((d for d in docs if d["filename"] == safe_name), None)
+    assert uploaded is not None
+    return DocUploadResponse(doc=DocInfo(**uploaded), total_docs=len(docs))

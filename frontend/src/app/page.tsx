@@ -10,17 +10,20 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
+  FileText,
   Play,
   ShieldAlert,
   Sparkles,
   Terminal,
   ThumbsDown,
   ThumbsUp,
+  Upload,
   Zap,
 } from "lucide-react";
 import { PathwayGraph } from "@/components/PathwayGraph";
 import { TelemetryCharts } from "@/components/TelemetryCharts";
 import {
+  fetchDocs,
   fetchHealth,
   fetchPolicyHistory,
   fetchRouterStatus,
@@ -33,10 +36,12 @@ import {
   streamInference,
   submitFeedback,
   trainRouter,
+  uploadDoc,
 } from "@/lib/api";
 import type {
   BenchmarkResponse,
   ChatMessage,
+  DocInfo,
   HealthResponse,
   InferRequest,
   InferResponse,
@@ -171,20 +176,25 @@ export default function NeuroRouteDashboard() {
   const [schemaError, setSchemaError] = useState<string | null>(null);
   const [lastUsedSchema, setLastUsedSchema] = useState<boolean>(false);
   const [copiedJson, setCopiedJson] = useState<boolean>(false);
+  const [docs, setDocs] = useState<DocInfo[]>([]);
+  const [uploadingDoc, setUploadingDoc] = useState<boolean>(false);
+  const [docUploadMsg, setDocUploadMsg] = useState<string | null>(null);
 
   const loadInitialData = async () => {
     try {
-      const [h, t, ph, rs] = await Promise.all([
+      const [h, t, ph, rs, dl] = await Promise.all([
         fetchHealth(),
         fetchTelemetry(),
         fetchPolicyHistory(),
         fetchRouterStatus(),
+        fetchDocs(),
       ]);
       setHealth(h);
       setHealthError(null);
       setTelemetry(t);
       setPolicyHistory(ph.history);
       setRouterStatus(rs);
+      setDocs(dl.docs);
     } catch (err) {
       setHealthError(
         err instanceof Error ? err.message : "Backend unreachable"
@@ -352,6 +362,24 @@ export default function NeuroRouteDashboard() {
       setPolicyHistory(updatedHist.history);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Feedback failed");
+    }
+  };
+
+  const handleDocUpload = async (file: File | undefined) => {
+    if (!file) return;
+    setUploadingDoc(true);
+    setDocUploadMsg(null);
+    try {
+      const res = await uploadDoc(file);
+      const updated = await fetchDocs();
+      setDocs(updated.docs);
+      setDocUploadMsg(
+        `Indexed ${res.doc.filename} (${res.doc.chunk_count} chunks, ${res.total_docs} docs total).`
+      );
+    } catch (err) {
+      setDocUploadMsg(err instanceof Error ? err.message : "Upload failed");
+    } finally {
+      setUploadingDoc(false);
     }
   };
 
@@ -885,6 +913,66 @@ export default function NeuroRouteDashboard() {
             </div>
           </section>
         )}
+
+        {/* Knowledge Base Panel & Uploader */}
+        <section className="space-y-3 rounded-xl border border-zinc-800/90 bg-[#111113] p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <BookOpen className="h-4 w-4 text-sky-400" />
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-200">
+                Knowledge Base ({docs.length} indexed)
+              </h2>
+            </div>
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-zinc-500 hover:text-white">
+              <Upload className="h-3.5 w-3.5 text-sky-400" />
+              {uploadingDoc ? "Uploading…" : "Upload .md / .txt"}
+              <input
+                type="file"
+                accept=".md,.txt"
+                disabled={uploadingDoc}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  void handleDocUpload(f);
+                  e.target.value = "";
+                }}
+                className="hidden"
+              />
+            </label>
+          </div>
+
+          {docUploadMsg && (
+            <div className="rounded-md border border-sky-500/30 bg-sky-500/10 px-3 py-1.5 text-xs text-sky-200">
+              {docUploadMsg}
+            </div>
+          )}
+
+          <div
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              const f = e.dataTransfer.files?.[0];
+              void handleDocUpload(f);
+            }}
+            className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4"
+          >
+            {docs.map((doc) => (
+              <div
+                key={doc.filename}
+                className="flex items-center justify-between rounded-lg border border-zinc-800 bg-[#09090B] px-3 py-2 text-xs"
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  <FileText className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                  <span className="truncate font-mono text-zinc-200">
+                    {doc.filename}
+                  </span>
+                </div>
+                <span className="ml-2 shrink-0 font-mono text-[10px] text-zinc-500">
+                  {doc.chunk_count}c · {doc.char_count}ch
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
 
         {/* Executive Telemetry & Policy Studio */}
         <TelemetryCharts

@@ -66,10 +66,16 @@ class LocalRAGRetriever:
 
     def reload(self) -> None:
         self._chunks.clear()
+        self._idf.clear()
         if not self.docs_dir.exists():
             return
 
-        for path in sorted(self.docs_dir.glob("*.md")):
+        doc_paths = sorted(
+            p
+            for p in self.docs_dir.iterdir()
+            if p.is_file() and p.suffix.lower() in {".md", ".txt"}
+        )
+        for path in doc_paths:
             raw = path.read_text(encoding="utf-8").strip()
             if not raw:
                 continue
@@ -93,6 +99,29 @@ class LocalRAGRetriever:
             tok: math.log((total_docs + 1) / (freq + 1)) + 1.0
             for tok, freq in df.items()
         }
+
+    def list_documents(self) -> list[dict[str, object]]:
+        if not self.docs_dir.exists():
+            return []
+        chunk_counts: dict[str, int] = {}
+        for doc_id, _, _, _ in self._chunks:
+            chunk_counts[doc_id] = chunk_counts.get(doc_id, 0) + 1
+        docs: list[dict[str, object]] = []
+        for path in sorted(
+            p
+            for p in self.docs_dir.iterdir()
+            if p.is_file() and p.suffix.lower() in {".md", ".txt"}
+        ):
+            raw = path.read_text(encoding="utf-8", errors="replace")
+            docs.append(
+                {
+                    "filename": path.name,
+                    "size_bytes": path.stat().st_size,
+                    "char_count": len(raw),
+                    "chunk_count": chunk_counts.get(path.name, 0),
+                }
+            )
+        return docs
 
     def retrieve(self, query: str, top_k: int = 2) -> list[RetrievedChunk]:
         if not self._chunks:

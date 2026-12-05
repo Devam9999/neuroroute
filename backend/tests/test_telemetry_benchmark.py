@@ -516,3 +516,57 @@ def test_structured_output_escalates_on_validation_failure(
         assert len(schema_steps) == 2
         assert schema_steps[0]["status"] == "escalated"
         assert schema_steps[1]["status"] == "completed"
+
+
+def test_rag_doc_upload_reloads_index_and_retrieves(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from rag import rag_retriever
+
+    test_db = tmp_path / "rag_upload.db"
+    monkeypatch.setattr(database, "settings", replace(settings, db_path=test_db))
+
+    uploaded_path = rag_retriever.docs_dir / "temp_zephyr_policy.md"
+    try:
+        with TestClient(app) as client:
+            md_content = (
+                "# Zephyr Protocol\n"
+                "Our Zephyr quantum widget warranty is 999 days with instant replacement.\n"
+            )
+            up_resp = client.post(
+                "/api/docs/upload",
+                files={
+                    "file": (
+                        "../temp_zephyr_policy.md",
+                        md_content.encode("utf-8"),
+                        "text/markdown",
+                    )
+                },
+            )
+            assert up_resp.status_code == 200
+            up_body = up_resp.json()
+            assert up_body["doc"]["filename"] == "temp_zephyr_policy.md"
+            assert up_body["doc"]["chunk_count"] >= 1
+
+            docs_resp = client.get("/api/docs")
+            assert docs_resp.status_code == 200
+            filenames = [d["filename"] for d in docs_resp.json()["docs"]]
+            assert "temp_zephyr_policy.md" in filenames
+
+            infer_resp = client.post(
+                "/api/infer",
+                json={
+                    "query": "What is our Zephyr quantum widget warranty?",
+                    "force_simulation": True,
+                },
+            )
+            assert infer_resp.status_code == 200
+            inf = infer_resp.json()
+            assert any(
+                s["doc_id"] == "temp_zephyr_policy.md" for s in inf["rag_sources"]
+            )
+            assert "999 days" in inf["answer"]
+    finally:
+        if uploaded_path.exists():
+            uploaded_path.unlink()
+        rag_retriever.reload()

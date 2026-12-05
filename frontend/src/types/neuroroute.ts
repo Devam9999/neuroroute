@@ -234,3 +234,20 @@ export interface BenchmarkResponse {
   results: BenchmarkQueryResult[];
   created_at: string;
 }
+
+export interface DocInfo {
+  filename: string;
+  size_bytes: number;
+  char_count: number;
+  chunk_count: number;
+}
+
+export interface DocsListResponse {
+  docs: DocInfo[];
+}
+
+export interface DocUploadResponse {
+  status: "ok";
+  doc: DocInfo;
+  total_docs: number;
+}

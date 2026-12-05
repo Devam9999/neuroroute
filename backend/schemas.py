@@ -116,6 +116,23 @@ class InferResponse(BaseModel):
     )
 
 
+class DocInfo(BaseModel):
+    filename: str
+    size_bytes: int
+    char_count: int
+    chunk_count: int
+
+
+class DocsListResponse(BaseModel):
+    docs: list[DocInfo] = Field(default_factory=list)
+
+
+class DocUploadResponse(BaseModel):
+    status: Literal["ok"] = "ok"
+    doc: DocInfo
+    total_docs: int
+
+
 class HealthResponse(BaseModel):
     status: Literal["ok"] = "ok"
     mode: HealthMode
@@ -262,3 +279,20 @@ class BenchmarkResponse(BaseModel):
     created_at: str = Field(
         default_factory=lambda: datetime.now(timezone.utc).isoformat()
     )
+
+
+class DocInfo(BaseModel):
+    filename: str
+    size_bytes: int
+    char_count: int
+    chunk_count: int
+
+
+class DocsListResponse(BaseModel):
+    docs: list[DocInfo] = Field(default_factory=list)
+
+
+class DocUploadResponse(BaseModel):
+    status: Literal["ok"] = "ok"
+    doc: DocInfo
+    total_docs: int
