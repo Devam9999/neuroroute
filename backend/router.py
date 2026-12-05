@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 
 from config import settings
-from database import get_cached_payload, set_cached_payload
+from database import find_semantic_cache_hit, get_cached_payload, set_cached_payload
 from estimator import estimate_complexity
 from llm_client import llm_client
 from policy import (
@@ -71,6 +71,82 @@ def _cache_key(
     )
 
 
+def _budget_bucket(budget_preference: float) -> str:
+    if budget_preference <= 0.25:
+        return "low"
+    if budget_preference >= 0.75:
+        return "high"
+    return "mid"
+
+
+def _build_cached_response(
+    request: InferRequest,
+    cached: dict,
+    cache_type: str,
+    similarity: float,
+    cached_query: str,
+) -> InferResponse:
+    fixed_latency = FIXED_HEAVY_BASELINE_LATENCY_MS
+    fixed_cost = fixed_heavy_baseline_cost_usd()
+    cache_latency = 2.4
+    lat_saved = round(fixed_latency - cache_latency, 2)
+    lat_saved_pct = round((lat_saved / fixed_latency) * 100.0, 2)
+    label = (
+        f"Semantic cache hit (sim={similarity:.2f}, matched='{cached_query[:50]}')"
+        if cache_type == "semantic"
+        else f"Cache hit for normalized query (route={cached['route']}, 0 tokens, $0.00)"
+    )
+    cached_step = StepTrace(
+        step_id="cache_hit",
+        name="Semantic Query Cache" if cache_type == "semantic" else "Normalized Query Cache",
+        node_type="cache",
+        tier=cached["route"],
+        status="completed",
+        latency_ms=cache_latency,
+        tokens_used=0,
+        cost_usd=0.0,
+        timestamp_ms=cache_latency,
+        detail=label,
+    )
+    return InferResponse(
+        query=request.query,
+        execution_mode=cached["execution_mode"],
+        fallback_reason=cached.get("fallback_reason"),
+        answer=cached["answer"],
+        route=cached["route"],
+        initial_route=cached["initial_route"],
+        complexity=ComplexitySummary(**cached["complexity"]),
+        confidence=float(cached["confidence"]),
+        confidence_method=str(cached.get("confidence_method", "heuristic")),
+        escalated=False,
+        escalation_reason=None,
+        total_latency_ms=cache_latency,
+        total_cost_usd=0.0,
+        tokens_used=0,
+        prompt_tokens=0,
+        completion_tokens=0,
+        steps=[cached_step],
+        rag_sources=[RagSource(**s) for s in cached.get("rag_sources", [])],
+        tool_outputs=[ToolOutput(**t) for t in cached.get("tool_outputs", [])],
+        verifier_verdict=cached.get("verifier_verdict"),
+        verified=bool(cached.get("verified", True)),
+        cache_hit=True,
+        cache_type=cache_type,  # type: ignore[arg-type]
+        cache_similarity=similarity,
+        cached_query=cached_query,
+        policy_category=cached.get("policy_category"),
+        promoted_by_policy=bool(cached.get("promoted_by_policy", False)),
+        baseline_comparison=BaselineComparison(
+            fixed_heavy_latency_ms=fixed_latency,
+            fixed_heavy_cost_usd=fixed_cost,
+            latency_saved_ms=lat_saved,
+            latency_saved_pct=lat_saved_pct,
+            cost_saved_usd=fixed_cost,
+            cost_saved_pct=100.0,
+        ),
+    )
+
+
 def run_inference(
     request: InferRequest,
     simulate_delay: bool = True,
@@ -93,56 +169,12 @@ def run_inference(
     if use_cache and use_learned_policy:
         cached = get_cached_payload(cache_key)
         if cached is not None:
-            fixed_latency = FIXED_HEAVY_BASELINE_LATENCY_MS
-            fixed_cost = fixed_heavy_baseline_cost_usd()
-            cache_latency = 2.4
-            lat_saved = round(fixed_latency - cache_latency, 2)
-            lat_saved_pct = round((lat_saved / fixed_latency) * 100.0, 2)
-            cached_step = StepTrace(
-                step_id="cache_hit",
-                name="Normalized Query Cache",
-                node_type="cache",
-                tier=cached["route"],
-                status="completed",
-                latency_ms=cache_latency,
-                tokens_used=0,
-                cost_usd=0.0,
-                timestamp_ms=cache_latency,
-                detail=f"Cache hit for normalized query (route={cached['route']}, 0 tokens, $0.00)",
-            )
-            return InferResponse(
-                query=request.query,
-                execution_mode=cached["execution_mode"],
-                fallback_reason=cached.get("fallback_reason"),
-                answer=cached["answer"],
-                route=cached["route"],
-                initial_route=cached["initial_route"],
-                complexity=ComplexitySummary(**cached["complexity"]),
-                confidence=float(cached["confidence"]),
-                confidence_method=str(cached.get("confidence_method", "heuristic")),
-                escalated=False,
-                escalation_reason=None,
-                total_latency_ms=cache_latency,
-                total_cost_usd=0.0,
-                tokens_used=0,
-                prompt_tokens=0,
-                completion_tokens=0,
-                steps=[cached_step],
-                rag_sources=[RagSource(**s) for s in cached.get("rag_sources", [])],
-                tool_outputs=[ToolOutput(**t) for t in cached.get("tool_outputs", [])],
-                verifier_verdict=cached.get("verifier_verdict"),
-                verified=bool(cached.get("verified", True)),
-                cache_hit=True,
-                policy_category=cached.get("policy_category"),
-                promoted_by_policy=bool(cached.get("promoted_by_policy", False)),
-                baseline_comparison=BaselineComparison(
-                    fixed_heavy_latency_ms=fixed_latency,
-                    fixed_heavy_cost_usd=fixed_cost,
-                    latency_saved_ms=lat_saved,
-                    latency_saved_pct=lat_saved_pct,
-                    cost_saved_usd=fixed_cost,
-                    cost_saved_pct=100.0,
-                ),
+            return _build_cached_response(
+                request,
+                cached,
+                cache_type="exact",
+                similarity=1.0,
+                cached_query=str(cached.get("query", request.query)),
             )
     steps: list[StepTrace] = []
     cumulative_ms = 0.0
@@ -223,6 +255,31 @@ def run_inference(
     policy_category = classify_query_category(
         request.query, initial_route, complexity.signals
     )
+    budget_bucket = _budget_bucket(request.budget_preference)
+    query_embedding = None
+
+    if use_cache and use_learned_policy and policy_category != "math_logic":
+        query_embedding = llm_client.embed_text(
+            request.query, force_simulation=request.force_simulation
+        )
+        current_numbers = set(re.findall(r"-?\d+(?:\.\d+)?", request.query))
+        sem_hit = find_semantic_cache_hit(
+            query_embedding=query_embedding,
+            policy_category=policy_category,
+            budget_bucket=budget_bucket,
+            min_sim=settings.semantic_cache_min_sim,
+            current_numbers=current_numbers,
+        )
+        if sem_hit is not None:
+            sem_payload, sim_score, orig_query = sem_hit
+            return _build_cached_response(
+                request,
+                sem_payload,
+                cache_type="semantic",
+                similarity=sim_score,
+                cached_query=orig_query,
+            )
+
     current_route: RoutePath = initial_route
     promoted_by_policy = False
     graph_detail = f"Constructed dynamic execution DAG for '{current_route}' pathway"
@@ -633,6 +690,16 @@ def run_inference(
         execution_mode == "simulated" and not request.force_simulation
     )
     if should_cache:
-        set_cached_payload(cache_key, response)
+        if query_embedding is None:
+            query_embedding = llm_client.embed_text(
+                request.query, force_simulation=request.force_simulation
+            )
+        set_cached_payload(
+            cache_key,
+            response,
+            embedding=query_embedding.tobytes(),
+            policy_category=policy_category,
+            budget_bucket=budget_bucket,
+        )
 
     return response

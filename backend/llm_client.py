@@ -11,6 +11,8 @@ import time
 from dataclasses import dataclass
 from typing import Any, Literal
 
+import numpy as np
+
 from config import settings
 from pricing import MODEL_SPECS, TierName, calculate_cost_usd
 from sandbox import extract_math_expression, translate_plain_math
@@ -582,6 +584,63 @@ class LLMClient:
                 _record_live_failure(exc)
 
         return translate_plain_math(query)
+
+    def embed_text(
+        self, text: str, force_simulation: bool = False
+    ) -> np.ndarray:
+        """Compute an L2-normalized float32 embedding (live text-embedding-004 or 256-d signed hash)."""
+        if not force_simulation and settings.gemini_configured and genai is not None:
+            if self._client is None:
+                try:
+                    self._client = self._build_client()
+                except Exception:
+                    self._client = None
+
+        if not force_simulation and self._client is not None and settings.gemini_configured:
+            try:
+                res = self._client.models.embed_content(
+                    model="text-embedding-004",
+                    contents=text,
+                )
+                emb_obj = getattr(res, "embedding", None) or (
+                    res.embeddings[0] if getattr(res, "embeddings", None) else None
+                )
+                values = getattr(emb_obj, "values", None)
+                if values:
+                    vec = np.asarray(values, dtype=np.float32)
+                    norm = float(np.linalg.norm(vec))
+                    if norm > 0:
+                        return (vec / norm).astype(np.float32)
+            except Exception:
+                pass
+
+        return self._hash_embed(text)
+
+    @staticmethod
+    def _hash_embed(text: str, dim: int = 256) -> np.ndarray:
+        stopwords = {
+            "the", "is", "a", "an", "and", "or", "of", "to", "in", "for",
+            "on", "with", "at", "by", "from", "what", "how", "when", "are",
+            "our", "we", "us", "do", "does", "can", "if", "be", "this", "that",
+            "my", "your", "it", "s", "re", "t",
+        }
+        cleaned = re.sub(r"['’]s\b", "", text.lower())
+        raw_tokens = re.findall(r"[a-z0-9]+", cleaned)
+        tokens = [t for t in raw_tokens if t not in stopwords and len(t) > 1]
+        if not tokens:
+            tokens = raw_tokens or ["empty"]
+
+        vec = np.zeros(dim, dtype=np.float32)
+        for tok in tokens:
+            digest = hashlib.sha256(tok.encode("utf-8")).digest()
+            idx = int.from_bytes(digest[:4], "little") % dim
+            sign = 1.0 if (digest[4] & 1) == 0 else -1.0
+            vec[idx] += sign
+
+        norm = float(np.linalg.norm(vec))
+        if norm > 0:
+            vec = vec / norm
+        return vec.astype(np.float32)
 
 
 llm_client = LLMClient()

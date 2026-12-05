@@ -328,8 +328,17 @@ export default function NeuroRouteDashboard() {
                   {result.execution_mode}
                 </span>
                 {result.cache_hit && (
-                  <span className="rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 font-semibold text-emerald-300">
-                    CACHE HIT
+                  <span
+                    title={
+                      result.cache_type === "semantic" && result.cached_query
+                        ? `Matched cached query: "${result.cached_query}"`
+                        : undefined
+                    }
+                    className="rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 font-semibold text-emerald-300"
+                  >
+                    {result.cache_type === "semantic"
+                      ? `SEMANTIC HIT ${(result.cache_similarity ?? 0).toFixed(2)}`
+                      : "CACHE HIT"}
                   </span>
                 )}
                 {result.promoted_by_policy && (

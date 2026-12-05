@@ -46,6 +46,9 @@ class Settings:
     model_moderate: str = os.getenv("MODEL_MODERATE", "gemini-2.5-flash").strip()
     model_complex: str = os.getenv("MODEL_COMPLEX", "gemini-2.5-pro").strip()
     model_verifier: str = os.getenv("MODEL_VERIFIER", "gemini-2.5-flash").strip()
+    semantic_cache_min_sim: float = float(
+        os.getenv("SEMANTIC_CACHE_MIN_SIM", "0.92")
+    )
     cors_origins: tuple[str, ...] = tuple(
         origin.strip()
         for origin in os.getenv(

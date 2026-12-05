@@ -93,6 +93,9 @@ class InferResponse(BaseModel):
     verifier_verdict: str | None = None
     verified: bool = True
     cache_hit: bool = False
+    cache_type: Literal["exact", "semantic"] | None = None
+    cache_similarity: float | None = None
+    cached_query: str | None = None
     policy_category: str | None = None
     promoted_by_policy: bool = False
     baseline_comparison: BaselineComparison

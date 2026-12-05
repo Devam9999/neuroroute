@@ -284,3 +284,47 @@ def test_cache_skips_fallback_and_respects_ttl(
         del_resp = client.delete("/api/cache")
         assert del_resp.status_code == 200
         assert del_resp.json()["cleared"] >= 1
+
+
+def test_semantic_cache_hit_and_numeric_guard(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    test_db = tmp_path / "semantic_cache.db"
+    monkeypatch.setattr(database, "settings", replace(settings, db_path=test_db))
+
+    with TestClient(app) as client:
+        r1 = client.post(
+            "/api/infer",
+            json={"query": "What is our refund window?", "force_simulation": True},
+        )
+        assert r1.status_code == 200
+        assert r1.json()["cache_hit"] is False
+
+        r2 = client.post(
+            "/api/infer",
+            json={
+                "query": "what's the refund window for us",
+                "force_simulation": True,
+            },
+        )
+        assert r2.status_code == 200
+        d2 = r2.json()
+        assert d2["cache_hit"] is True
+        assert d2["cache_type"] == "semantic"
+        assert d2["cache_similarity"] >= 0.92
+        assert d2["cached_query"] == "What is our refund window?"
+
+        # Different numbers / math_logic must NEVER hit semantic cache
+        m1 = client.post(
+            "/api/infer",
+            json={"query": "15% of 2400", "force_simulation": True},
+        )
+        assert m1.status_code == 200
+        assert m1.json()["cache_hit"] is False
+
+        m2 = client.post(
+            "/api/infer",
+            json={"query": "16% of 2400", "force_simulation": True},
+        )
+        assert m2.status_code == 200
+        assert m2.json()["cache_hit"] is False

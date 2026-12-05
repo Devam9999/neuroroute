@@ -81,6 +81,9 @@ export interface InferResponse {
   verifier_verdict: string | null;
   verified?: boolean;
   cache_hit?: boolean;
+  cache_type?: "exact" | "semantic" | null;
+  cache_similarity?: number | null;
+  cached_query?: string | null;
   policy_category?: string | null;
   promoted_by_policy?: boolean;
   baseline_comparison: BaselineComparison;

@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
-import json
-import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+import json
+import re
+import sqlite3
 from typing import Iterator
+
+import numpy as np
 
 from config import settings
 from schemas import (
@@ -117,7 +120,10 @@ def init_db(db_path: Path | None = None) -> None:
                 cache_key TEXT PRIMARY KEY,
                 payload_json TEXT NOT NULL,
                 created_at TEXT NOT NULL,
-                expires_at TEXT
+                expires_at TEXT,
+                embedding BLOB,
+                policy_category TEXT,
+                budget_bucket TEXT
             )
             """
         )
@@ -127,6 +133,12 @@ def init_db(db_path: Path | None = None) -> None:
         }
         if "expires_at" not in cache_cols:
             conn.execute("ALTER TABLE query_cache ADD COLUMN expires_at TEXT")
+        if "embedding" not in cache_cols:
+            conn.execute("ALTER TABLE query_cache ADD COLUMN embedding BLOB")
+        if "policy_category" not in cache_cols:
+            conn.execute("ALTER TABLE query_cache ADD COLUMN policy_category TEXT")
+        if "budget_bucket" not in cache_cols:
+            conn.execute("ALTER TABLE query_cache ADD COLUMN budget_bucket TEXT")
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS benchmark_runs (
@@ -219,7 +231,12 @@ def get_cached_payload(
 
 
 def set_cached_payload(
-    cache_key: str, response: InferResponse, db_path: Path | None = None
+    cache_key: str,
+    response: InferResponse,
+    db_path: Path | None = None,
+    embedding: bytes | None = None,
+    policy_category: str | None = None,
+    budget_bucket: str | None = None,
 ) -> None:
     """Store a completed InferResponse payload in the SQLite query cache with TTL."""
     expires_at = (
@@ -228,11 +245,68 @@ def set_cached_payload(
     with db_session(db_path) as conn:
         conn.execute(
             """
-            INSERT OR REPLACE INTO query_cache (cache_key, payload_json, created_at, expires_at)
-            VALUES (?, ?, ?, ?)
+            INSERT OR REPLACE INTO query_cache (
+                cache_key, payload_json, created_at, expires_at,
+                embedding, policy_category, budget_bucket
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
-            (cache_key, response.model_dump_json(), response.created_at, expires_at),
+            (
+                cache_key,
+                response.model_dump_json(),
+                response.created_at,
+                expires_at,
+                embedding,
+                policy_category,
+                budget_bucket,
+            ),
         )
+
+
+def find_semantic_cache_hit(
+    query_embedding: np.ndarray,
+    policy_category: str,
+    budget_bucket: str,
+    min_sim: float,
+    current_numbers: set[str],
+    db_path: Path | None = None,
+) -> tuple[dict, float, str] | None:
+    """Brute-force cosine similarity lookup over unexpired entries in the same category/budget."""
+    now_iso = datetime.now(timezone.utc).isoformat()
+    with db_session(db_path) as conn:
+        rows = conn.execute(
+            """
+            SELECT payload_json, embedding
+            FROM query_cache
+            WHERE policy_category = ?
+              AND budget_bucket = ?
+              AND embedding IS NOT NULL
+              AND (expires_at IS NULL OR expires_at > ?)
+            """,
+            (policy_category, budget_bucket, now_iso),
+        ).fetchall()
+
+    best_payload: dict | None = None
+    best_sim = -1.0
+    best_query = ""
+    for row in rows:
+        payload = json.loads(row["payload_json"])
+        cached_query = str(payload.get("query", ""))
+        cached_numbers = set(re.findall(r"-?\d+(?:\.\d+)?", cached_query))
+        if current_numbers != cached_numbers:
+            continue
+        cand_vec = np.frombuffer(row["embedding"], dtype=np.float32)
+        if cand_vec.shape != query_embedding.shape:
+            continue
+        sim = float(np.dot(query_embedding, cand_vec))
+        if sim >= min_sim and sim > best_sim:
+            best_sim = sim
+            best_payload = payload
+            best_query = cached_query
+
+    if best_payload is None:
+        return None
+    return best_payload, round(best_sim, 4), best_query
 
 
 def clear_query_cache(db_path: Path | None = None) -> int:
