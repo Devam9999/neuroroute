@@ -211,6 +211,7 @@ export default function NeuroRouteDashboard() {
   const [benchmark, setBenchmark] = useState<BenchmarkResponse | null>(null);
   const [expandedDocs, setExpandedDocs] = useState<Record<string, boolean>>({});
   const [showWeakMatches, setShowWeakMatches] = useState<boolean>(false);
+  const [verdictExpanded, setVerdictExpanded] = useState<boolean>(false);
   const [feedbackNote, setFeedbackNote] = useState<string>("");
   const [feedbackSent, setFeedbackSent] = useState<boolean | null>(null);
   const [sessionId, setSessionId] = useState<string>("");
@@ -364,6 +365,7 @@ export default function NeuroRouteDashboard() {
     setError(null);
     setExpandedDocs({});
     setShowWeakMatches(false);
+    setVerdictExpanded(false);
     setResult(null);
     setStreamingSteps([]);
     setStreamingAnswer("");
@@ -908,7 +910,9 @@ export default function NeuroRouteDashboard() {
                     POLICY PROMOTED
                   </span>
                 )}
-                {result.verified === false && (
+                {(result.verified === false ||
+                  (result.verifier_verdict &&
+                    /^fail/i.test(result.verifier_verdict))) && (
                   <span className="rounded-md border border-rose-500/45 bg-rose-500/15 px-2.5 py-0.5 font-semibold text-rose-300">
                     UNVERIFIED
                   </span>
@@ -1245,25 +1249,52 @@ export default function NeuroRouteDashboard() {
                     {result.tool_outputs.map((tool, idx) => (
                       <div
                         key={idx}
-                        className="rounded border border-zinc-800 bg-[#111113] px-2.5 py-2 font-mono text-[11px] tabular-nums"
+                        className="rounded border border-zinc-800 bg-[#111113] px-2.5 py-2"
                       >
-                        <div className="text-zinc-400">{tool.expression}</div>
-                        <div className="mt-0.5 font-semibold text-emerald-300">
-                          = {String(tool.result)}
-                        </div>
+                        <pre className="overflow-x-auto whitespace-pre-wrap break-words font-mono text-[11px] tabular-nums text-emerald-300">
+                          <code>
+                            {tool.expression} ={" "}
+                            {tool.success
+                              ? String(tool.result)
+                              : tool.error || "error"}
+                          </code>
+                        </pre>
+                        {tool.source && (
+                          <span className="mt-1 inline-block rounded border border-zinc-800 bg-[#09090B] px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+                            source: {tool.source}
+                          </span>
+                        )}
                       </div>
                     ))}
                   </div>
                 )}
 
-                {result.verifier_verdict && (
-                  <div className="rounded border border-violet-500/30 bg-violet-500/[0.07] px-2.5 py-2 text-[11px] text-zinc-300">
-                    <span className="font-semibold text-violet-300">
-                      Verifier:
-                    </span>{" "}
-                    {result.verifier_verdict}
-                  </div>
-                )}
+                {result.verifier_verdict && (() => {
+                  const isLong = result.verifier_verdict.length > 160;
+                  return (
+                    <div className="rounded border border-violet-500/30 bg-violet-500/[0.07] px-2.5 py-2 text-[11px] text-zinc-300">
+                      <p
+                        className={`whitespace-pre-wrap break-words leading-relaxed ${
+                          isLong && !verdictExpanded ? "line-clamp-3" : ""
+                        }`}
+                      >
+                        <span className="font-semibold text-violet-300">
+                          Verifier:
+                        </span>{" "}
+                        {result.verifier_verdict}
+                      </p>
+                      {isLong && (
+                        <button
+                          type="button"
+                          onClick={() => setVerdictExpanded((prev) => !prev)}
+                          className="mt-1 text-[11px] font-medium text-violet-300 hover:text-violet-200"
+                        >
+                          {verdictExpanded ? "Show less" : "Show more"}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {result.rag_sources.length === 0 &&
                   result.tool_outputs.length === 0 &&
