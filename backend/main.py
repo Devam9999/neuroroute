@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 
-from fastapi import Body, FastAPI
+from fastapi import Body, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from benchmark import run_benchmark_suite
 from config import settings
 from database import (
     check_db_ready,
+    clear_query_cache,
     get_telemetry,
     init_db,
     save_benchmark_run,
@@ -120,6 +121,17 @@ def policy_reset() -> PolicyResetResponse:
 def policy_history(category: str | None = None) -> PolicyHistoryResponse:
     """Return threshold adaptation history entries, optionally filtered by category."""
     return PolicyHistoryResponse(history=get_policy_history(category=category))
+
+
+@app.delete("/api/cache", tags=["cache"])
+def clear_cache(
+    x_admin_key: str | None = Header(default=None, alias="X-Admin-Key"),
+) -> dict[str, object]:
+    """Clear all entries from query_cache (admin-protected when ADMIN_API_KEY is set)."""
+    if settings.admin_api_key and x_admin_key != settings.admin_api_key:
+        raise HTTPException(status_code=401, detail="Invalid or missing X-Admin-Key")
+    cleared = clear_query_cache()
+    return {"status": "ok", "cleared": cleared}
 
 
 @app.post("/api/benchmark", response_model=BenchmarkResponse, tags=["benchmark"])

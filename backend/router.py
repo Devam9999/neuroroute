@@ -629,7 +629,10 @@ def run_inference(
 
     if learn_policy:
         record_policy_outcome(policy_category, escalated)
-    if use_cache:
+    should_cache = use_cache and not (
+        execution_mode == "simulated" and not request.force_simulation
+    )
+    if should_cache:
         set_cached_payload(cache_key, response)
 
     return response

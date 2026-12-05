@@ -235,3 +235,52 @@ def test_two_way_windowed_policy_adaptation(
         assert len(history) >= 2
         assert any(h["reason"].startswith("ema_high:") for h in history)
         assert any(h["reason"].startswith("ema_low:") for h in history)
+
+
+def test_cache_skips_fallback_and_respects_ttl(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    test_db = tmp_path / "cache_correctness.db"
+    monkeypatch.setattr(database, "settings", replace(settings, db_path=test_db))
+
+    with TestClient(app) as client:
+        # 1. Live fallback (force_simulation=False, no API key -> execution_mode=simulated) must NOT be cached
+        r1 = client.post(
+            "/api/infer",
+            json={"query": "What is the capital of France?", "force_simulation": False},
+        )
+        assert r1.status_code == 200
+        assert r1.json()["execution_mode"] == "simulated"
+        assert r1.json()["cache_hit"] is False
+
+        r2 = client.post(
+            "/api/infer",
+            json={"query": "What is the capital of France?", "force_simulation": False},
+        )
+        assert r2.status_code == 200
+        assert r2.json()["cache_hit"] is False
+
+        # 2. Explicit force_simulation=True caches, and expired TTL is treated as miss
+        c1 = client.post(
+            "/api/infer",
+            json={"query": "What is the capital of France?", "force_simulation": True},
+        )
+        assert c1.status_code == 200
+        assert c1.json()["cache_hit"] is False
+
+        with database.db_session(test_db) as conn:
+            conn.execute(
+                "UPDATE query_cache SET expires_at = '2000-01-01T00:00:00+00:00'"
+            )
+
+        c2 = client.post(
+            "/api/infer",
+            json={"query": "What is the capital of France?", "force_simulation": True},
+        )
+        assert c2.status_code == 200
+        assert c2.json()["cache_hit"] is False
+
+        # 3. DELETE /api/cache clears remaining entries
+        del_resp = client.delete("/api/cache")
+        assert del_resp.status_code == 200
+        assert del_resp.json()["cleared"] >= 1

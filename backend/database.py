@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Iterator
 
@@ -115,10 +116,17 @@ def init_db(db_path: Path | None = None) -> None:
             CREATE TABLE IF NOT EXISTS query_cache (
                 cache_key TEXT PRIMARY KEY,
                 payload_json TEXT NOT NULL,
-                created_at TEXT NOT NULL
+                created_at TEXT NOT NULL,
+                expires_at TEXT
             )
             """
         )
+        cache_cols = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(query_cache)").fetchall()
+        }
+        if "expires_at" not in cache_cols:
+            conn.execute("ALTER TABLE query_cache ADD COLUMN expires_at TEXT")
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS benchmark_runs (
@@ -194,29 +202,44 @@ def save_trace(response: InferResponse, db_path: Path | None = None) -> None:
 def get_cached_payload(
     cache_key: str, db_path: Path | None = None
 ) -> dict | None:
-    """Return cached InferResponse payload dict for a normalized query key, if present."""
+    """Return cached InferResponse payload dict for a normalized query key, if unexpired."""
+    now_iso = datetime.now(timezone.utc).isoformat()
     with db_session(db_path) as conn:
         row = conn.execute(
-            "SELECT payload_json FROM query_cache WHERE cache_key = ?",
+            "SELECT payload_json, expires_at FROM query_cache WHERE cache_key = ?",
             (cache_key,),
         ).fetchone()
-    if row is None:
-        return None
+        if row is None:
+            return None
+        expires_at = row["expires_at"]
+        if expires_at is not None and expires_at <= now_iso:
+            conn.execute("DELETE FROM query_cache WHERE cache_key = ?", (cache_key,))
+            return None
     return json.loads(row["payload_json"])
 
 
 def set_cached_payload(
     cache_key: str, response: InferResponse, db_path: Path | None = None
 ) -> None:
-    """Store a completed InferResponse payload in the SQLite query cache."""
+    """Store a completed InferResponse payload in the SQLite query cache with TTL."""
+    expires_at = (
+        datetime.now(timezone.utc) + timedelta(seconds=settings.cache_ttl_s)
+    ).isoformat()
     with db_session(db_path) as conn:
         conn.execute(
             """
-            INSERT OR REPLACE INTO query_cache (cache_key, payload_json, created_at)
-            VALUES (?, ?, ?)
+            INSERT OR REPLACE INTO query_cache (cache_key, payload_json, created_at, expires_at)
+            VALUES (?, ?, ?, ?)
             """,
-            (cache_key, response.model_dump_json(), response.created_at),
+            (cache_key, response.model_dump_json(), response.created_at, expires_at),
         )
+
+
+def clear_query_cache(db_path: Path | None = None) -> int:
+    """Delete all entries from query_cache and return the number of rows removed."""
+    with db_session(db_path) as conn:
+        cursor = conn.execute("DELETE FROM query_cache")
+        return int(cursor.rowcount)
 
 
 def get_telemetry(

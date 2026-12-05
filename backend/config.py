@@ -31,6 +31,8 @@ class Settings:
     confidence_method: str = os.getenv("CONFIDENCE_METHOD", "self_consistency").strip().lower()
     rag_route_min_score: float = float(os.getenv("RAG_ROUTE_MIN_SCORE", "0.30"))
     policy_window: int = int(os.getenv("POLICY_WINDOW", "20"))
+    cache_ttl_s: int = int(os.getenv("CACHE_TTL_S", "86400"))
+    admin_api_key: str = os.getenv("ADMIN_API_KEY", "").strip()
     cors_origins: tuple[str, ...] = tuple(
         origin.strip()
         for origin in os.getenv(
