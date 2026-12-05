@@ -161,6 +161,7 @@ def run_inference(
     use_cache: bool = True,
     learn_policy: bool = True,
     use_learned_policy: bool = True,
+    force_route: RoutePath | None = None,
 ) -> InferResponse:
     """
     Execute the full SNH-AI-02 pipeline:
@@ -168,6 +169,7 @@ def run_inference(
       Model/Tool Graph Generation -> Execution -> Confidence Check ->
       Escalation/Termination -> Policy Update & Cache Store
     """
+    effective_use_cache = use_cache and force_route is None
     cache_key = _cache_key(
         request.query,
         request.budget_preference,
@@ -177,7 +179,7 @@ def run_inference(
         request.max_cost_usd,
         request.max_latency_ms,
     )
-    if use_cache and use_learned_policy:
+    if effective_use_cache and use_learned_policy:
         cached = get_cached_payload(cache_key)
         if cached is not None:
             return _build_cached_response(
@@ -253,13 +255,18 @@ def run_inference(
             complexity.pathway = "moderate"
             complexity.signals.append(f"rag_precheck:{top_chunk.doc_id}")
 
-    if use_learned_policy:
+    if use_learned_policy and force_route is None:
         learned_pred = predict_route(request.query)
         if learned_pred is not None:
             pred_route, pred_prob = learned_pred
             initial_route = pred_route
             complexity.pathway = pred_route
             complexity.signals.append(f"learned_router:{pred_prob:.2f}")
+
+    if force_route is not None:
+        initial_route = force_route
+        complexity.pathway = force_route
+        complexity.signals.append(f"forced_route:{force_route}")
 
     add_step(
         step_id="estimator",
@@ -277,7 +284,7 @@ def run_inference(
     budget_bucket = _budget_bucket(request.budget_preference)
     query_embedding = None
 
-    if use_cache and use_learned_policy and policy_category != "math_logic":
+    if effective_use_cache and use_learned_policy and policy_category != "math_logic":
         query_embedding = llm_client.embed_text(
             request.query, force_simulation=request.force_simulation
         )
@@ -303,7 +310,7 @@ def run_inference(
     promoted_by_policy = False
     graph_detail = f"Constructed dynamic execution DAG for '{current_route}' pathway"
 
-    if use_learned_policy:
+    if use_learned_policy and force_route is None:
         learned_policy = get_category_policy(policy_category)
         if (
             learned_policy.dynamic_threshold < settings.confidence_threshold
@@ -780,7 +787,7 @@ def run_inference(
 
     if learn_policy:
         record_policy_outcome(policy_category, escalated)
-    should_cache = use_cache and not (
+    should_cache = effective_use_cache and not (
         execution_mode == "simulated" and not request.force_simulation
     )
     if should_cache:

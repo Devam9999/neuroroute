@@ -671,5 +671,47 @@ class LLMClient:
             vec = vec / norm
         return vec.astype(np.float32)
 
+    def compare_answers_equivalence(
+        self,
+        query: str,
+        answer_a: str,
+        answer_b: str,
+        force_simulation: bool = False,
+    ) -> bool:
+        """Compare whether two answers are semantically equivalent for A/B benchmark agreement."""
+        if not force_simulation and settings.gemini_configured and genai is not None:
+            if self._client is None:
+                try:
+                    self._client = self._build_client()
+                except Exception:
+                    self._client = None
+
+        if not force_simulation and self._client is not None and settings.gemini_configured:
+            prompt = (
+                "Compare whether Answer A and Answer B give equivalent answers to the query.\n"
+                'Respond ONLY with JSON: {"equivalent": true} or {"equivalent": false}\n'
+                f"Query: {query}\nAnswer A: {answer_a}\nAnswer B: {answer_b}"
+            )
+            try:
+                res = self._client.models.generate_content(
+                    model=MODEL_SPECS["complex"].model_id,
+                    contents=prompt,
+                )
+                raw = (getattr(res, "text", None) or "").strip()
+                cleaned = re.sub(
+                    r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.IGNORECASE
+                )
+                data = json.loads(cleaned)
+                _record_live_success()
+                return bool(data.get("equivalent", False))
+            except Exception as exc:
+                _record_live_failure(exc)
+
+        nums_a = set(re.findall(r"-?\d+(?:\.\d+)?", answer_a))
+        nums_b = set(re.findall(r"-?\d+(?:\.\d+)?", answer_b))
+        if nums_a and nums_b:
+            return bool(nums_a & nums_b)
+        return bool(answer_a.strip() and answer_b.strip())
+
 
 llm_client = LLMClient()

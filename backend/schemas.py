@@ -194,6 +194,7 @@ BenchmarkCategory = Literal["easy", "rag", "high_risk", "escalation"]
 class BenchmarkRequest(BaseModel):
     force_simulation: bool = False
     budget_preference: float = Field(default=0.5, ge=0.0, le=1.0)
+    mode: Literal["modeled", "measured"] = "modeled"
 
 
 class BenchmarkQueryResult(BaseModel):
@@ -213,11 +214,14 @@ class BenchmarkQueryResult(BaseModel):
     tokens_used: int
     passed: bool = True
     check_detail: str = ""
+    heavy_answer: str | None = None
 
 
 class BenchmarkResponse(BaseModel):
     run_id: str = Field(default_factory=lambda: str(uuid4()))
     execution_mode: ExecutionMode
+    measured: bool = False
+    answer_agreement_pct: float | None = None
     total_queries: int
     accuracy_pct: float = 100.0
     neuroroute_avg_latency_ms: float

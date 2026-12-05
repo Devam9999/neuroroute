@@ -64,12 +64,14 @@ export function fetchTelemetry(): Promise<TelemetryResponse> {
   return apiFetch<TelemetryResponse>("/api/telemetry", { cache: "no-store" });
 }
 
-export function runBenchmark(): Promise<BenchmarkResponse> {
+export function runBenchmark(
+  mode: "modeled" | "measured" = "modeled"
+): Promise<BenchmarkResponse> {
   return apiFetch<BenchmarkResponse>(
     "/api/benchmark",
     {
       method: "POST",
-      body: JSON.stringify({}),
+      body: JSON.stringify({ mode }),
     },
     true
   );

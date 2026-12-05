@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from llm_client import llm_client
 from router import run_inference
 from schemas import (
     BenchmarkCategory,
@@ -170,8 +171,9 @@ def _evaluate_accuracy(case: BenchmarkCase, res: InferResponse) -> tuple[bool, s
 def run_benchmark_suite(
     request: BenchmarkRequest | None = None,
 ) -> BenchmarkResponse:
-    """Execute the 15-query mixed benchmark suite and compute aggregate savings + accuracy."""
+    """Execute the mixed benchmark suite in modeled or measured A/B mode."""
     req = request or BenchmarkRequest()
+    is_measured = req.mode == "measured"
     results: list[BenchmarkQueryResult] = []
     route_breakdown: dict[str, int] = {"fast": 0, "moderate": 0, "high_risk": 0}
 
@@ -181,6 +183,7 @@ def run_benchmark_suite(
     total_fixed_cost = 0.0
     escalated_count = 0
     passed_count = 0
+    equivalent_count = 0
     execution_mode: ExecutionMode = "simulated"
 
     for case in BENCHMARK_SUITE:
@@ -211,10 +214,50 @@ def run_benchmark_suite(
             passed_count += 1
 
         baseline = infer_res.baseline_comparison
+        fixed_lat = baseline.fixed_heavy_latency_ms
+        fixed_cost = baseline.fixed_heavy_cost_usd
+        lat_saved_pct = baseline.latency_saved_pct
+        cost_saved_pct = baseline.cost_saved_pct
+        heavy_answer: str | None = None
+
+        if is_measured:
+            heavy_res = run_inference(
+                InferRequest(
+                    query=case.query,
+                    budget_preference=budget_pref,
+                    force_simulation=req.force_simulation,
+                ),
+                simulate_delay=False,
+                use_cache=False,
+                learn_policy=False,
+                use_learned_policy=False,
+                force_route="high_risk",
+            )
+            fixed_lat = heavy_res.total_latency_ms
+            fixed_cost = heavy_res.total_cost_usd
+            heavy_answer = heavy_res.answer
+            lat_saved_pct = (
+                round(((fixed_lat - infer_res.total_latency_ms) / fixed_lat) * 100.0, 2)
+                if fixed_lat > 0
+                else 0.0
+            )
+            cost_saved_pct = (
+                round(((fixed_cost - infer_res.total_cost_usd) / fixed_cost) * 100.0, 2)
+                if fixed_cost > 0
+                else 0.0
+            )
+            if llm_client.compare_answers_equivalence(
+                case.query,
+                infer_res.answer,
+                heavy_res.answer,
+                force_simulation=req.force_simulation,
+            ):
+                equivalent_count += 1
+
         total_neuro_latency += infer_res.total_latency_ms
-        total_fixed_latency += baseline.fixed_heavy_latency_ms
+        total_fixed_latency += fixed_lat
         total_neuro_cost += infer_res.total_cost_usd
-        total_fixed_cost += baseline.fixed_heavy_cost_usd
+        total_fixed_cost += fixed_cost
 
         results.append(
             BenchmarkQueryResult(
@@ -226,14 +269,15 @@ def run_benchmark_suite(
                 confidence=infer_res.confidence,
                 escalated=infer_res.escalated,
                 neuroroute_latency_ms=infer_res.total_latency_ms,
-                fixed_heavy_latency_ms=baseline.fixed_heavy_latency_ms,
-                latency_saved_pct=baseline.latency_saved_pct,
+                fixed_heavy_latency_ms=fixed_lat,
+                latency_saved_pct=lat_saved_pct,
                 neuroroute_cost_usd=infer_res.total_cost_usd,
-                fixed_heavy_cost_usd=baseline.fixed_heavy_cost_usd,
-                cost_saved_pct=baseline.cost_saved_pct,
+                fixed_heavy_cost_usd=fixed_cost,
+                cost_saved_pct=cost_saved_pct,
                 tokens_used=infer_res.tokens_used,
                 passed=passed,
                 check_detail=check_detail,
+                heavy_answer=heavy_answer,
             )
         )
 
@@ -258,9 +302,16 @@ def run_benchmark_suite(
     )
     escalation_rate = round((escalated_count / total_queries) * 100.0, 2)
     accuracy_pct = round((passed_count / total_queries) * 100.0, 2)
+    agreement_pct = (
+        round((equivalent_count / total_queries) * 100.0, 2)
+        if is_measured
+        else None
+    )
 
     return BenchmarkResponse(
         execution_mode=execution_mode,
+        measured=is_measured,
+        answer_agreement_pct=agreement_pct,
         total_queries=total_queries,
         accuracy_pct=accuracy_pct,
         neuroroute_avg_latency_ms=neuroroute_avg_latency_ms,

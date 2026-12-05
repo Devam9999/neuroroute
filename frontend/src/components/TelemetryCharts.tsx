@@ -406,17 +406,22 @@ export function TelemetryCharts({
         </div>
       </div>
 
-      {/* 15-Query Benchmark Suite Results */}
+      {/* Benchmark Suite Results */}
       {benchmark && (
         <div className="space-y-3 rounded-lg border border-sky-500/30 bg-[#09090B]/90 p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-xs font-semibold uppercase tracking-wider text-sky-300">
-                15-Query Mixed Benchmark ({benchmark.execution_mode})
+                {benchmark.total_queries}-Query{" "}
+                {benchmark.measured
+                  ? "Measured A/B Benchmark (vs Forced Heavy)"
+                  : "Modeled Benchmark (vs Fixed Heavy)"}{" "}
+                · {benchmark.execution_mode}
               </h3>
               <p className="font-mono text-[11px] tabular-nums text-zinc-400">
                 {benchmark.neuroroute_avg_latency_ms.toFixed(1)} ms vs{" "}
-                {benchmark.fixed_avg_latency_ms.toFixed(1)} ms fixed · $
+                {benchmark.fixed_avg_latency_ms.toFixed(1)} ms{" "}
+                {benchmark.measured ? "forced heavy" : "modeled"} · $
                 {benchmark.neuroroute_total_cost_usd.toFixed(6)} vs $
                 {benchmark.fixed_total_cost_usd.toFixed(6)}
               </p>
@@ -427,6 +432,13 @@ export function TelemetryCharts({
                   {benchmark.accuracy_pct.toFixed(1)}% accuracy
                 </span>
               )}
+              {benchmark.measured &&
+                benchmark.answer_agreement_pct !== null &&
+                benchmark.answer_agreement_pct !== undefined && (
+                  <span className="rounded bg-violet-500/15 px-2.5 py-1 text-violet-300">
+                    {benchmark.answer_agreement_pct.toFixed(1)}% A/B agreement
+                  </span>
+                )}
               <span className="rounded bg-emerald-500/15 px-2.5 py-1 text-emerald-300">
                 -{benchmark.latency_saved_pct.toFixed(1)}% latency
               </span>

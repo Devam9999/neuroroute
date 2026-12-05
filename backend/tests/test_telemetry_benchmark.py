@@ -328,3 +328,29 @@ def test_semantic_cache_hit_and_numeric_guard(
         )
         assert m2.status_code == 200
         assert m2.json()["cache_hit"] is False
+
+
+def test_measured_ab_benchmark(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import main as main_mod
+
+    test_db = tmp_path / "measured_benchmark.db"
+    monkeypatch.setattr(database, "settings", replace(settings, db_path=test_db))
+    main_mod.limiter._storage.reset()
+
+    try:
+        with TestClient(app) as client:
+            resp = client.post(
+                "/api/benchmark",
+                json={"force_simulation": True, "mode": "measured"},
+            )
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["measured"] is True
+        assert body["accuracy_pct"] == 100.0
+        assert body["answer_agreement_pct"] is not None
+        assert body["answer_agreement_pct"] > 0
+        assert all(item["heavy_answer"] for item in body["results"])
+    finally:
+        main_mod.limiter._storage.reset()

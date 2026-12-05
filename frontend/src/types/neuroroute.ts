@@ -193,11 +193,14 @@ export interface BenchmarkQueryResult {
   tokens_used: number;
   passed?: boolean;
   check_detail?: string;
+  heavy_answer?: string | null;
 }
 
 export interface BenchmarkResponse {
   run_id: string;
   execution_mode: ExecutionMode;
+  measured?: boolean;
+  answer_agreement_pct?: number | null;
   total_queries: number;
   accuracy_pct?: number;
   neuroroute_avg_latency_ms: number;

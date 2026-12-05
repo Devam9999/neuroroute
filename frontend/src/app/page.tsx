@@ -83,6 +83,9 @@ export default function NeuroRouteDashboard() {
   const [maxLatencyMs, setMaxLatencyMs] = useState<string>("");
   const [inferLoading, setInferLoading] = useState(false);
   const [benchLoading, setBenchLoading] = useState(false);
+  const [benchmarkMode, setBenchmarkMode] = useState<"modeled" | "measured">(
+    "modeled"
+  );
   const [resettingPolicy, setResettingPolicy] = useState(false);
   const [trainingRouter, setTrainingRouter] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -156,7 +159,7 @@ export default function NeuroRouteDashboard() {
     setBenchLoading(true);
     setError(null);
     try {
-      const res = await runBenchmark();
+      const res = await runBenchmark(benchmarkMode);
       setBenchmark(res);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Benchmark failed");
@@ -341,6 +344,22 @@ export default function NeuroRouteDashboard() {
                   <Play className="h-3.5 w-3.5" />
                   {inferLoading ? "Running…" : "Run Inference"}
                 </button>
+                <div className="inline-flex rounded-lg border border-zinc-800 bg-[#09090B] p-0.5 text-[11px]">
+                  {(["modeled", "measured"] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setBenchmarkMode(m)}
+                      className={`rounded-md px-2 py-1 font-medium capitalize transition ${
+                        benchmarkMode === m
+                          ? "bg-zinc-200 text-zinc-950"
+                          : "text-zinc-400 hover:text-zinc-200"
+                      }`}
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
                 <button
                   type="button"
                   onClick={handleBenchmark}
@@ -348,7 +367,7 @@ export default function NeuroRouteDashboard() {
                   className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-2 text-xs font-semibold text-zinc-200 transition hover:border-zinc-500 hover:bg-zinc-800 disabled:opacity-50"
                 >
                   <BarChart3 className="h-3.5 w-3.5" />
-                  {benchLoading ? "Benchmarking…" : "Run 15-Query Benchmark"}
+                  {benchLoading ? "Benchmarking…" : "Run Benchmark"}
                 </button>
               </div>
             </div>
