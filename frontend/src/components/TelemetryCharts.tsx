@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { RotateCcw } from "lucide-react";
+import { Info, RotateCcw } from "lucide-react";
 import { getAdminKey, setAdminKey } from "@/lib/api";
 import type {
   BenchmarkResponse,
@@ -177,8 +177,17 @@ export function TelemetryCharts({
           <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
             Executive Telemetry &amp; Baseline Savings
           </h2>
-          <p className="mt-0.5 text-[11px] text-zinc-500">
-            Individual <span className="font-mono text-violet-300">high_risk</span> queries can run slower than a single heavy pass due to AST sandbox + verifier checks, while mixed workloads save cost &amp; latency overall.
+          <p className="mt-0.5 inline-flex items-center gap-1.5 text-[11px] text-zinc-400">
+            <span>
+              Modeled savings vs. fixed heavy baseline (Pro + verifier on every query)
+            </span>
+            <span
+              title="Baseline assumes constant 2,500 ms latency and 950 input / 420 output tokens per query."
+              aria-label="Baseline assumptions"
+              className="inline-flex cursor-help items-center text-zinc-400 hover:text-zinc-200"
+            >
+              <Info className="h-3.5 w-3.5" />
+            </span>
           </p>
         </div>
         <div className="flex flex-wrap gap-1.5 font-mono text-[11px] tabular-nums">
@@ -210,15 +219,27 @@ export function TelemetryCharts({
         </div>
         <div className="rounded-lg border border-zinc-800/80 bg-[#09090B]/80 p-3">
           <div className="text-[11px] text-zinc-500">Cost Saved</div>
-          <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-emerald-300">
-            {(telemetry?.cost_saved_pct ?? 0).toFixed(1)}%
-          </div>
+          {totalRequests < 5 && !benchmark ? (
+            <div className="mt-1 text-xs text-zinc-400">
+              Need ≥ 5 requests for a stable estimate
+            </div>
+          ) : (
+            <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-emerald-300">
+              {(telemetry?.cost_saved_pct ?? 0).toFixed(1)}%
+            </div>
+          )}
         </div>
         <div className="rounded-lg border border-zinc-800/80 bg-[#09090B]/80 p-3">
           <div className="text-[11px] text-zinc-500">Latency Saved</div>
-          <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-emerald-300">
-            {(telemetry?.latency_saved_pct ?? 0).toFixed(1)}%
-          </div>
+          {totalRequests < 5 && !benchmark ? (
+            <div className="mt-1 text-xs text-zinc-400">
+              Need ≥ 5 requests for a stable estimate
+            </div>
+          ) : (
+            <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-emerald-300">
+              {(telemetry?.latency_saved_pct ?? 0).toFixed(1)}%
+            </div>
+          )}
         </div>
         <div className="rounded-lg border border-zinc-800/80 bg-[#09090B]/80 p-3">
           <div className="text-[11px] text-zinc-500">Escalation Rate</div>

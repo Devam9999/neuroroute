@@ -559,8 +559,19 @@ export default function NeuroRouteDashboard() {
                 <span className="rounded-md border border-zinc-800 bg-[#111113] px-2.5 py-1 text-zinc-300">
                   reqs: {telemetry?.total_requests ?? 0}
                 </span>
-                <span className="rounded-md border border-emerald-500/25 bg-[#111113] px-2.5 py-1 text-emerald-300">
-                  saved: {(telemetry?.cost_saved_pct ?? 0).toFixed(1)}%
+                <span
+                  title={
+                    !benchmark && (telemetry?.total_requests ?? 0) < 5
+                      ? "Need ≥ 5 requests for a stable estimate"
+                      : undefined
+                  }
+                  className="rounded-md border border-emerald-500/25 bg-[#111113] px-2.5 py-1 text-emerald-300"
+                >
+                  {benchmark
+                    ? `bench: −${benchmark.cost_saved_pct.toFixed(0)}% cost`
+                    : (telemetry?.total_requests ?? 0) >= 5
+                      ? `saved: ${(telemetry?.cost_saved_pct ?? 0).toFixed(1)}%`
+                      : "saved: —"}
                 </span>
               </>
             ) : wakingTimedOut ? (
