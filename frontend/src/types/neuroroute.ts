@@ -13,7 +13,7 @@ export interface StepTrace {
   name: string;
   node_type: string;
   tier: string;
-  status: "completed" | "escalated" | "skipped";
+  status: "completed" | "escalated" | "skipped" | "failed";
   latency_ms: number;
   tokens_used: number;
   cost_usd: number;
@@ -77,6 +77,7 @@ export interface InferResponse {
   rag_sources: RagSource[];
   tool_outputs: ToolOutput[];
   verifier_verdict: string | null;
+  verified?: boolean;
   cache_hit?: boolean;
   policy_category?: string | null;
   promoted_by_policy?: boolean;

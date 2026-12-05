@@ -299,9 +299,11 @@ export function PathwayGraph({ result, loading }: PathwayGraphProps) {
                     </span>
                     <span
                       className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
-                        step.status === "escalated"
-                          ? "bg-amber-500/15 text-amber-300"
-                          : "bg-emerald-500/15 text-emerald-300"
+                        step.status === "failed"
+                          ? "bg-rose-500/15 text-rose-300"
+                          : step.status === "escalated"
+                            ? "bg-amber-500/15 text-amber-300"
+                            : "bg-emerald-500/15 text-emerald-300"
                       }`}
                     >
                       {step.status}

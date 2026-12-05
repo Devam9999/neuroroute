@@ -106,3 +106,92 @@ def test_four_routing_scenarios_via_api(
         assert d4["escalated"] is True
         assert d4["route"] in {"moderate", "high_risk"}
         assert any(step["node_type"] == "escalation" for step in d4["steps"])
+
+
+def test_verifier_retry_fail_then_pass(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from llm_client import VerifierResult, llm_client
+
+    test_db = tmp_path / "verifier_retry.db"
+    monkeypatch.setattr(database, "settings", replace(settings, db_path=test_db))
+
+    calls = iter(
+        [
+            VerifierResult(
+                verdict="fail",
+                score=0.42,
+                issues="Missing intermediate step",
+                prompt_tokens=30,
+                completion_tokens=15,
+                latency_ms=100.0,
+                cost_usd=0.0001,
+                model_id="gemini-2.5-flash",
+                execution_mode="simulated",
+            ),
+            VerifierResult(
+                verdict="pass",
+                score=0.94,
+                issues="All steps verified",
+                prompt_tokens=30,
+                completion_tokens=15,
+                latency_ms=100.0,
+                cost_usd=0.0001,
+                model_id="gemini-2.5-flash",
+                execution_mode="simulated",
+            ),
+        ]
+    )
+    monkeypatch.setattr(llm_client, "verify", lambda *a, **kw: next(calls))
+
+    with TestClient(app) as client:
+        resp = client.post(
+            "/api/infer",
+            json={
+                "query": "Calculate 15% of 2400 and verify compliance.",
+                "force_simulation": True,
+            },
+        )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["verified"] is True
+    assert body["confidence"] == 0.94
+    model_steps = [s for s in body["steps"] if s["node_type"] == "model"]
+    assert len(model_steps) == 2
+    assert any(s["status"] == "failed" for s in body["steps"])
+
+
+def test_verifier_always_fail_returns_unverified(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from llm_client import VerifierResult, llm_client
+
+    test_db = tmp_path / "verifier_fail.db"
+    monkeypatch.setattr(database, "settings", replace(settings, db_path=test_db))
+
+    fail_result = VerifierResult(
+        verdict="fail",
+        score=0.38,
+        issues="Persistent audit failure",
+        prompt_tokens=30,
+        completion_tokens=15,
+        latency_ms=100.0,
+        cost_usd=0.0001,
+        model_id="gemini-2.5-flash",
+        execution_mode="simulated",
+    )
+    monkeypatch.setattr(llm_client, "verify", lambda *a, **kw: fail_result)
+
+    with TestClient(app) as client:
+        resp = client.post(
+            "/api/infer",
+            json={
+                "query": "Calculate 15% of 2400 and verify compliance.",
+                "force_simulation": True,
+            },
+        )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["verified"] is False
+    assert body["confidence"] == 0.38
+    assert body["verifier_verdict"].startswith("FAIL:")

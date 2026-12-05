@@ -309,6 +309,11 @@ export default function NeuroRouteDashboard() {
                     POLICY PROMOTED
                   </span>
                 )}
+                {result.verified === false && (
+                  <span className="rounded-md border border-rose-500/45 bg-rose-500/15 px-2.5 py-0.5 font-semibold text-rose-300">
+                    UNVERIFIED
+                  </span>
+                )}
               </div>
 
               <div className="flex flex-wrap gap-1.5 font-mono text-[11px] tabular-nums">

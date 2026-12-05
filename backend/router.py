@@ -130,6 +130,7 @@ def run_inference(
                 rag_sources=[RagSource(**s) for s in cached.get("rag_sources", [])],
                 tool_outputs=[ToolOutput(**t) for t in cached.get("tool_outputs", [])],
                 verifier_verdict=cached.get("verifier_verdict"),
+                verified=bool(cached.get("verified", True)),
                 cache_hit=True,
                 policy_category=cached.get("policy_category"),
                 promoted_by_policy=bool(cached.get("promoted_by_policy", False)),
@@ -150,6 +151,7 @@ def run_inference(
     rag_sources: list[RagSource] = []
     tool_outputs: list[ToolOutput] = []
     verifier_verdict: str | None = None
+    verified: bool = True
 
     def add_step(
         step_id: str,
@@ -417,20 +419,17 @@ def run_inference(
                 detail=f"Model={llm_res.model_id}, raw_confidence={llm_res.confidence:.2f}",
             )
 
-            # Secondary Verifier model check
-            ver_res = llm_client.generate(
-                prompt=f"Verify answer for query '{request.query}': {answer}",
-                tier="verifier",
-                system_instruction="Audit the reasoning and numerical accuracy; respond with a concise verification verdict.",
+            # Secondary Verifier model check with real authority (max 1 retry on fail)
+            ver_res = llm_client.verify(
+                query=request.query,
+                answer=answer,
+                tool_context=tool_context,
                 force_simulation=request.force_simulation,
                 simulate_delay=simulate_delay,
             )
             total_prompt_tokens += ver_res.prompt_tokens
             total_completion_tokens += ver_res.completion_tokens
             total_cost_usd += ver_res.cost_usd
-            verifier_verdict = ver_res.text
-            confidence = max(llm_res.confidence, ver_res.confidence)
-
             add_step(
                 step_id=f"verifier_{hop}",
                 name="Secondary Verifier Model",
@@ -439,8 +438,69 @@ def run_inference(
                 latency_ms=ver_res.latency_ms,
                 tokens_used=ver_res.prompt_tokens + ver_res.completion_tokens,
                 cost_usd=ver_res.cost_usd,
-                detail=f"Verification passed (confidence={confidence:.2f})",
+                status="completed" if ver_res.verdict == "pass" else "failed",
+                detail=f"{ver_res.verdict.upper()}: {ver_res.issues} (score={ver_res.score:.2f})",
             )
+
+            if ver_res.verdict == "fail":
+                retry_prompt = (
+                    f"{heavy_prompt}\nA reviewer found these issues: {ver_res.issues}. Fix them."
+                )
+                retry_res = llm_client.generate(
+                    prompt=retry_prompt,
+                    tier="complex",
+                    system_instruction="Perform thorough multi-step reasoning and incorporate any verified tool outputs.",
+                    force_simulation=request.force_simulation,
+                    simulate_delay=simulate_delay,
+                )
+                total_prompt_tokens += retry_res.prompt_tokens
+                total_completion_tokens += retry_res.completion_tokens
+                total_cost_usd += retry_res.cost_usd
+                if retry_res.execution_mode == "simulated" and tool_outputs and tool_outputs[-1].success:
+                    answer = (
+                        f"Multi-step analysis complete. Verified calculation: "
+                        f"{tool_outputs[-1].expression} = {tool_outputs[-1].result}. "
+                        f"All constraints and edge cases have been cross-checked."
+                    )
+                else:
+                    answer = retry_res.text
+
+                add_step(
+                    step_id=f"complex_reasoner_{hop}_retry",
+                    name="Deep Reasoner (Pro Retry)",
+                    node_type="model",
+                    tier="high_risk",
+                    latency_ms=retry_res.latency_ms,
+                    tokens_used=retry_res.prompt_tokens + retry_res.completion_tokens,
+                    cost_usd=retry_res.cost_usd,
+                    detail=f"Model={retry_res.model_id}, retry_after_verifier_fail",
+                )
+
+                ver_res = llm_client.verify(
+                    query=request.query,
+                    answer=answer,
+                    tool_context=tool_context,
+                    force_simulation=request.force_simulation,
+                    simulate_delay=simulate_delay,
+                )
+                total_prompt_tokens += ver_res.prompt_tokens
+                total_completion_tokens += ver_res.completion_tokens
+                total_cost_usd += ver_res.cost_usd
+                add_step(
+                    step_id=f"verifier_{hop}_retry",
+                    name="Secondary Verifier Model (Retry)",
+                    node_type="verifier",
+                    tier="high_risk",
+                    latency_ms=ver_res.latency_ms,
+                    tokens_used=ver_res.prompt_tokens + ver_res.completion_tokens,
+                    cost_usd=ver_res.cost_usd,
+                    status="completed" if ver_res.verdict == "pass" else "failed",
+                    detail=f"{ver_res.verdict.upper()}: {ver_res.issues} (score={ver_res.score:.2f})",
+                )
+
+            verifier_verdict = f"{ver_res.verdict.upper()}: {ver_res.issues}"
+            confidence = ver_res.score
+            verified = ver_res.verdict == "pass"
 
         # 5. Confidence Check & Escalation Decision
         should_escalate = (
@@ -512,6 +572,7 @@ def run_inference(
         rag_sources=rag_sources,
         tool_outputs=tool_outputs,
         verifier_verdict=verifier_verdict,
+        verified=verified,
         cache_hit=False,
         policy_category=policy_category,
         promoted_by_policy=promoted_by_policy,

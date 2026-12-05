@@ -24,7 +24,7 @@ class StepTrace(BaseModel):
     name: str
     node_type: str
     tier: str
-    status: Literal["completed", "escalated", "skipped"] = "completed"
+    status: Literal["completed", "escalated", "skipped", "failed"] = "completed"
     latency_ms: float = 0.0
     tokens_used: int = 0
     cost_usd: float = 0.0
@@ -88,6 +88,7 @@ class InferResponse(BaseModel):
     rag_sources: list[RagSource] = Field(default_factory=list)
     tool_outputs: list[ToolOutput] = Field(default_factory=list)
     verifier_verdict: str | None = None
+    verified: bool = True
     cache_hit: bool = False
     policy_category: str | None = None
     promoted_by_policy: bool = False
