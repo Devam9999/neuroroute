@@ -37,6 +37,9 @@ function mapApiError(err: unknown, status?: number, rawText?: string): ApiError 
   const raw =
     rawText ||
     (err instanceof Error ? err.message : String(err || "Request failed"));
+  if (status === 401) {
+    return new ApiError("Admin key required", raw, status);
+  }
   if (status === 429) {
     return new ApiError("Rate limit reached, try again in a minute.", raw, status);
   }

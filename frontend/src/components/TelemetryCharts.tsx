@@ -17,6 +17,7 @@ interface TelemetryChartsProps {
   benchmark: BenchmarkResponse | null;
   onResetPolicy?: () => void;
   resettingPolicy?: boolean;
+  policyError?: string | null;
   onTrainRouter?: () => void;
   trainingRouter?: boolean;
 }
@@ -141,11 +142,13 @@ export function TelemetryCharts({
   benchmark,
   onResetPolicy,
   resettingPolicy = false,
+  policyError = null,
   onTrainRouter,
   trainingRouter = false,
 }: TelemetryChartsProps) {
   const [traceFilter, setTraceFilter] = useState<TraceFilter>("all");
   const [adminKeyInput, setAdminKeyInput] = useState<string>("");
+  const [confirmingReset, setConfirmingReset] = useState<boolean>(false);
 
   useEffect(() => {
     setAdminKeyInput(getAdminKey());
@@ -297,19 +300,49 @@ export function TelemetryCharts({
                   aria-label="Admin API key"
                   className="w-32 rounded-md border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-200 placeholder-zinc-600 focus:border-zinc-500 focus:outline-none"
                 />
-                <button
-                  type="button"
-                  onClick={onResetPolicy}
-                  disabled={resettingPolicy}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition hover:border-zinc-500 hover:bg-zinc-800 disabled:opacity-50"
-                >
-                  <RotateCcw className="h-3 w-3" />
-                  {resettingPolicy ? "Resetting…" : "Reset Policy"}
-                </button>
+                {confirmingReset ? (
+                  <div className="inline-flex flex-wrap items-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-[11px] text-amber-200">
+                    <span>Reset all learned thresholds to 0.75?</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmingReset(false);
+                        onResetPolicy();
+                      }}
+                      disabled={resettingPolicy}
+                      className="rounded border border-amber-500/50 bg-amber-500/20 px-2 py-0.5 font-medium text-amber-100 hover:bg-amber-500/30 disabled:opacity-50"
+                    >
+                      Confirm
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmingReset(false)}
+                      className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-zinc-300 hover:border-zinc-500"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmingReset(true)}
+                    disabled={resettingPolicy}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition hover:border-zinc-500 hover:bg-zinc-800 disabled:opacity-50"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    {resettingPolicy ? "Resetting…" : "Reset Policy"}
+                  </button>
+                )}
               </>
             )}
           </div>
         </div>
+
+        {policyError && (
+          <div className="mb-3 rounded-md border border-rose-500/35 bg-rose-500/10 px-2.5 py-1.5 text-[11px] text-rose-300">
+            {policyError}
+          </div>
+        )}
 
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
           {(telemetry?.learned_policies ?? []).map((p) => {

@@ -29,6 +29,7 @@ import {
 import { PathwayGraph } from "@/components/PathwayGraph";
 import { TelemetryCharts } from "@/components/TelemetryCharts";
 import {
+  ApiError,
   fetchDocs,
   fetchHealth,
   fetchPolicyHistory,
@@ -231,7 +232,21 @@ export default function NeuroRouteDashboard() {
   const [wakingTimedOut, setWakingTimedOut] = useState<boolean>(false);
   const [retryAction, setRetryAction] = useState<(() => void) | null>(null);
   const [howItWorksOpen, setHowItWorksOpen] = useState<boolean>(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [policyError, setPolicyError] = useState<string | null>(null);
   const offlineSinceRef = useRef<number | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMessage(null);
+      toastTimerRef.current = null;
+    }, 3000);
+  }, []);
 
   const loadInitialData = useCallback(async () => {
     try {
@@ -441,6 +456,7 @@ export default function NeuroRouteDashboard() {
   const handleResetPolicy = async () => {
     setResettingPolicy(true);
     setError(null);
+    setPolicyError(null);
     try {
       await resetPolicy();
       const [updatedTel, updatedHist] = await Promise.all([
@@ -449,8 +465,17 @@ export default function NeuroRouteDashboard() {
       ]);
       setTelemetry(updatedTel);
       setPolicyHistory(updatedHist.history);
+      void markOnlineAndRefresh();
+      showToast("Policies reset");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Policy reset failed");
+      const msg =
+        err instanceof ApiError && err.status === 401
+          ? "Admin key required"
+          : err instanceof Error
+            ? err.message
+            : "Policy reset failed";
+      setPolicyError(msg);
+      setError(msg);
     } finally {
       setResettingPolicy(false);
     }
@@ -1403,6 +1428,7 @@ export default function NeuroRouteDashboard() {
           benchmark={benchmark}
           onResetPolicy={handleResetPolicy}
           resettingPolicy={resettingPolicy}
+          policyError={policyError}
           onTrainRouter={handleTrainRouter}
           trainingRouter={trainingRouter}
         />
@@ -1484,6 +1510,16 @@ export default function NeuroRouteDashboard() {
               </div>
             </div>
           </div>
+        </div>
+      )}
+      {toastMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-4 right-4 z-50 inline-flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-[#111113] px-3.5 py-2 text-xs font-medium text-emerald-300 shadow-lg"
+        >
+          <Check className="h-3.5 w-3.5" />
+          {toastMessage}
         </div>
       )}
     </div>
