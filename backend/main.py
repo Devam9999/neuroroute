@@ -4,10 +4,14 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 
-from fastapi import Body, FastAPI, Header, HTTPException
+from fastapi import Body, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
+from slowapi.util import get_remote_address
 
 from benchmark import run_benchmark_suite
+import config as config_mod
 from config import settings
 from database import (
     check_db_ready,
@@ -39,17 +43,34 @@ async def lifespan(_app: FastAPI):
     yield
 
 
+def _client_ip(request: Request) -> str:
+    xff = request.headers.get("X-Forwarded-For", "").strip()
+    if xff:
+        return xff.split(",")[0].strip()
+    return get_remote_address(request)
+
+
+def _require_admin(x_admin_key: str | None) -> None:
+    active_key = config_mod.settings.admin_api_key
+    if active_key and x_admin_key != active_key:
+        raise HTTPException(status_code=401, detail="Invalid or missing X-Admin-Key")
+
+
+limiter = Limiter(key_func=_client_ip)
+
 app = FastAPI(
     title="NeuroRoute API",
     description="Self-Optimizing AI Inference Architecture (SNH-AI-02)",
     version="0.1.0",
     lifespan=lifespan,
 )
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # type: ignore[arg-type]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=list(settings.cors_origins),
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -98,9 +119,10 @@ def health_check(probe: bool = False) -> HealthResponse:
 
 
 @app.post("/api/infer", response_model=InferResponse, tags=["inference"])
-def infer(request: InferRequest) -> InferResponse:
+@limiter.limit(lambda: config_mod.settings.infer_rate)
+def infer(request: Request, payload: InferRequest) -> InferResponse:
     """Run adaptive NeuroRoute inference with dynamic routing and confidence escalation."""
-    result = run_inference(request)
+    result = run_inference(payload)
     save_trace(result)
     return result
 
@@ -112,8 +134,11 @@ def telemetry() -> TelemetryResponse:
 
 
 @app.post("/api/policy/reset", response_model=PolicyResetResponse, tags=["policy"])
-def policy_reset() -> PolicyResetResponse:
+def policy_reset(
+    x_admin_key: str | None = Header(default=None, alias="X-Admin-Key"),
+) -> PolicyResetResponse:
     """Reset learned per-category policy thresholds and escalation stats for live demos."""
+    _require_admin(x_admin_key)
     return PolicyResetResponse(policies=reset_policies())
 
 
@@ -128,17 +153,24 @@ def clear_cache(
     x_admin_key: str | None = Header(default=None, alias="X-Admin-Key"),
 ) -> dict[str, object]:
     """Clear all entries from query_cache (admin-protected when ADMIN_API_KEY is set)."""
-    if settings.admin_api_key and x_admin_key != settings.admin_api_key:
-        raise HTTPException(status_code=401, detail="Invalid or missing X-Admin-Key")
+    _require_admin(x_admin_key)
     cleared = clear_query_cache()
     return {"status": "ok", "cleared": cleared}
 
 
 @app.post("/api/benchmark", response_model=BenchmarkResponse, tags=["benchmark"])
+@limiter.limit("2/minute")
 def benchmark(
-    request: BenchmarkRequest | None = Body(default=None),
+    request: Request,
+    payload: BenchmarkRequest | None = Body(default=None),
+    x_admin_key: str | None = Header(default=None, alias="X-Admin-Key"),
 ) -> BenchmarkResponse:
     """Run the 15-query mixed benchmark suite comparing Fixed Heavy vs. NeuroRoute."""
-    result = run_benchmark_suite(request)
+    is_live_mode = llm_client_mod.settings.gemini_configured and not (
+        payload and payload.force_simulation
+    )
+    if is_live_mode:
+        _require_admin(x_admin_key)
+    result = run_benchmark_suite(payload)
     save_benchmark_run(result)
     return result

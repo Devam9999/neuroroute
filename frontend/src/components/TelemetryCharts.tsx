@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { RotateCcw } from "lucide-react";
+import { getAdminKey, setAdminKey } from "@/lib/api";
 import type {
   BenchmarkResponse,
   PolicyHistoryEntry,
@@ -137,6 +138,11 @@ export function TelemetryCharts({
   resettingPolicy = false,
 }: TelemetryChartsProps) {
   const [traceFilter, setTraceFilter] = useState<TraceFilter>("all");
+  const [adminKeyInput, setAdminKeyInput] = useState<string>("");
+
+  useEffect(() => {
+    setAdminKeyInput(getAdminKey());
+  }, []);
 
   const totalRequests = telemetry?.total_requests ?? 0;
   const routes = telemetry?.route_breakdown ?? {
@@ -256,15 +262,28 @@ export function TelemetryCharts({
               </span>
             )}
             {onResetPolicy && (
-              <button
-                type="button"
-                onClick={onResetPolicy}
-                disabled={resettingPolicy}
-                className="inline-flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition hover:border-zinc-500 hover:bg-zinc-800 disabled:opacity-50"
-              >
-                <RotateCcw className="h-3 w-3" />
-                {resettingPolicy ? "Resetting…" : "Reset Policy"}
-              </button>
+              <>
+                <input
+                  type="password"
+                  value={adminKeyInput}
+                  onChange={(e) => {
+                    setAdminKeyInput(e.target.value);
+                    setAdminKey(e.target.value);
+                  }}
+                  placeholder="Admin key (optional)"
+                  aria-label="Admin API key"
+                  className="w-32 rounded-md border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-200 placeholder-zinc-600 focus:border-zinc-500 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={onResetPolicy}
+                  disabled={resettingPolicy}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition hover:border-zinc-500 hover:bg-zinc-800 disabled:opacity-50"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  {resettingPolicy ? "Resetting…" : "Reset Policy"}
+                </button>
+              </>
             )}
           </div>
         </div>

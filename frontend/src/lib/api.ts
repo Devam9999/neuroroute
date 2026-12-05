@@ -11,11 +11,33 @@ import type {
 const API_BASE =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") || "http://127.0.0.1:8000";
 
-async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+const ADMIN_KEY_STORAGE = "neuroroute_admin_key";
+
+export function getAdminKey(): string {
+  if (typeof window === "undefined") return "";
+  return window.localStorage.getItem(ADMIN_KEY_STORAGE) || "";
+}
+
+export function setAdminKey(key: string): void {
+  if (typeof window === "undefined") return;
+  if (key.trim()) {
+    window.localStorage.setItem(ADMIN_KEY_STORAGE, key.trim());
+  } else {
+    window.localStorage.removeItem(ADMIN_KEY_STORAGE);
+  }
+}
+
+async function apiFetch<T>(
+  path: string,
+  init?: RequestInit,
+  includeAdminKey = false
+): Promise<T> {
+  const adminKey = includeAdminKey ? getAdminKey() : "";
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
     headers: {
       "Content-Type": "application/json",
+      ...(adminKey ? { "X-Admin-Key": adminKey } : {}),
       ...(init?.headers || {}),
     },
   });
@@ -42,16 +64,24 @@ export function fetchTelemetry(): Promise<TelemetryResponse> {
 }
 
 export function runBenchmark(): Promise<BenchmarkResponse> {
-  return apiFetch<BenchmarkResponse>("/api/benchmark", {
-    method: "POST",
-    body: JSON.stringify({}),
-  });
+  return apiFetch<BenchmarkResponse>(
+    "/api/benchmark",
+    {
+      method: "POST",
+      body: JSON.stringify({}),
+    },
+    true
+  );
 }
 
 export function resetPolicy(): Promise<PolicyResetResponse> {
-  return apiFetch<PolicyResetResponse>("/api/policy/reset", {
-    method: "POST",
-  });
+  return apiFetch<PolicyResetResponse>(
+    "/api/policy/reset",
+    {
+      method: "POST",
+    },
+    true
+  );
 }
 
 export function fetchPolicyHistory(

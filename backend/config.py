@@ -33,6 +33,8 @@ class Settings:
     policy_window: int = int(os.getenv("POLICY_WINDOW", "20"))
     cache_ttl_s: int = int(os.getenv("CACHE_TTL_S", "86400"))
     admin_api_key: str = os.getenv("ADMIN_API_KEY", "").strip()
+    infer_rate: str = os.getenv("INFER_RATE", "30/minute").strip()
+    llm_timeout_s: float = float(os.getenv("LLM_TIMEOUT_S", "20.0"))
     cors_origins: tuple[str, ...] = tuple(
         origin.strip()
         for origin in os.getenv(

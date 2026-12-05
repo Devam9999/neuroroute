@@ -89,11 +89,22 @@ class VerifierResult:
 class LLMClient:
     """Dual-mode Gemini client that never crashes when API key is missing or fails."""
 
+    def _build_client(self):
+        if genai is None:
+            return None
+        timeout_ms = max(1000, int(settings.llm_timeout_s * 1000))
+        if genai_types is not None and hasattr(genai_types, "HttpOptions"):
+            return genai.Client(
+                api_key=settings.gemini_api_key,
+                http_options=genai_types.HttpOptions(timeout=timeout_ms),
+            )
+        return genai.Client(api_key=settings.gemini_api_key)
+
     def __init__(self) -> None:
         self._client = None
         if settings.gemini_configured and genai is not None:
             try:
-                self._client = genai.Client(api_key=settings.gemini_api_key)
+                self._client = self._build_client()
             except Exception:
                 self._client = None
 
@@ -111,7 +122,7 @@ class LLMClient:
         if not force_simulation and settings.gemini_configured and genai is not None:
             if self._client is None:
                 try:
-                    self._client = genai.Client(api_key=settings.gemini_api_key)
+                    self._client = self._build_client()
                 except Exception:
                     self._client = None
 
@@ -406,7 +417,7 @@ class LLMClient:
         if not force_simulation and settings.gemini_configured and genai is not None:
             if self._client is None:
                 try:
-                    self._client = genai.Client(api_key=settings.gemini_api_key)
+                    self._client = self._build_client()
                 except Exception:
                     self._client = None
 
@@ -545,7 +556,7 @@ class LLMClient:
         if not force_simulation and settings.gemini_configured and genai is not None:
             if self._client is None:
                 try:
-                    self._client = genai.Client(api_key=settings.gemini_api_key)
+                    self._client = self._build_client()
                 except Exception:
                     self._client = None
 
