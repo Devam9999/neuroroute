@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: neuroroute-backend
+    runtime: python
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    disk:
+      name: neuroroute-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: DB_PATH
+        value: /var/data/neuroroute.db
+      - key: FORCE_SIMULATION
+        value: "false"
+      - key: CONFIDENCE_METHOD
+        value: self_consistency
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ADMIN_API_KEY
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false

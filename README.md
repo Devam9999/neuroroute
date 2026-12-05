@@ -64,8 +64,43 @@ cd frontend && npm run build
 
 ---
 
+## Deployment & Live URLs
+
+- **Frontend (Vercel):** Set `NEXT_PUBLIC_API_URL` to your deployed backend URL (e.g., `https://neuroroute-backend.onrender.com`).
+- **Backend (Render):** Deployed via [`render.yaml`](render.yaml) with persistent SQLite disk at `/var/data/neuroroute.db` and `/api/health` health check.
+
+---
+
+## Environment Variables
+
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `GEMINI_API_KEY` | `""` | Google Gemini API key (falls back to deterministic simulation if unset or failing) |
+| `FORCE_SIMULATION` | `false` | Force deterministic simulation mode even when `GEMINI_API_KEY` is set |
+| `DB_PATH` | `data/neuroroute.db` | SQLite path (relative to `backend/` or absolute path like `/var/data/neuroroute.db`) |
+| `DOCS_DIR` | `data/docs` | Local Markdown RAG corpus directory |
+| `CONFIDENCE_THRESHOLD` | `0.75` | Default confidence gate threshold |
+| `CONFIDENCE_METHOD` | `self_consistency` | Live confidence method: `self_consistency`, `self_rating`, or `heuristic` |
+| `RAG_ROUTE_MIN_SCORE` | `0.30` | Minimum RAG pre-check score to promote `fast -> moderate` |
+| `POLICY_WINDOW` | `20` | Sliding window size for two-way EMA policy adaptation |
+| `CACHE_TTL_S` | `86400` | TTL (seconds) for normalized query cache entries |
+| `ADMIN_API_KEY` | `""` | Optional `X-Admin-Key` protecting `/api/policy/reset`, `DELETE /api/cache`, and live `/api/benchmark` |
+| `INFER_RATE` | `30/minute` | `slowapi` rate limit for `POST /api/infer` |
+| `LLM_TIMEOUT_S` | `20.0` | HTTP timeout (seconds) for live Gemini API requests |
+| `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Comma-separated allowed CORS origins (set to Vercel domain in production) |
+| `NEXT_PUBLIC_API_URL` | `http://127.0.0.1:8000` | Frontend base URL for backend API calls |
+
+---
+
 ## Key Engineering Trade-Offs
 - **Dual Live/Simulated LLM Mode**: Guarantees zero-crash demos even when API keys are absent or rate-limited (`429`), while keeping token pricing and baseline math identical across modes.
 - **AST-Restricted Python Sandbox**: Uses Python `ast` allow-listing + restricted `math` builtins with a strict timeout instead of arbitrary `exec()`, preventing file/network/OS access on high-risk math queries.
 - **Zero-External-Infra Storage**: Uses stdlib `sqlite3` and local Markdown docs instead of Docker/Postgres/external vector DBs for instant local portability.
 - **Zero-Dependency UI Charts**: Built with Tailwind CSS progress bars and `lucide-react` icons rather than heavy charting libraries, keeping the frontend bundle fast and easy to maintain.
+
+---
+
+## Known Limitations
+- **Single-Instance Persistence & Rate Limiting:** SQLite (`neuroroute.db`) and `slowapi`'s in-memory limiter are designed for a single backend instance (e.g., Render single web service with persistent disk), not horizontal multi-worker scaling.
+- **In-Memory TF-IDF RAG:** Retrieval operates over local `backend/data/docs/*.md` chunks in memory; large corpora would require an external vector index.
+- **Modeled Baseline Savings:** Fixed Heavy baseline comparisons use modeled latency/pricing constants from `backend/pricing.py` rather than running a second live heavy call on every request.

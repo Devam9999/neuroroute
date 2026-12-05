@@ -18,6 +18,13 @@ def _parse_bool(value: str | None, default: bool = False) -> bool:
     return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _resolve_db_path(raw: str) -> Path:
+    path = Path(raw)
+    if path.is_absolute() or raw.startswith("/"):
+        return path
+    return BASE_DIR / path
+
+
 @dataclass(frozen=True)
 class Settings:
     """Immutable runtime settings for the NeuroRoute backend."""
@@ -25,7 +32,7 @@ class Settings:
     base_dir: Path = BASE_DIR
     gemini_api_key: str = os.getenv("GEMINI_API_KEY", "").strip()
     force_simulation: bool = _parse_bool(os.getenv("FORCE_SIMULATION"), default=False)
-    db_path: Path = BASE_DIR / os.getenv("DB_PATH", "data/neuroroute.db")
+    db_path: Path = _resolve_db_path(os.getenv("DB_PATH", "data/neuroroute.db"))
     docs_dir: Path = BASE_DIR / os.getenv("DOCS_DIR", "data/docs")
     confidence_threshold: float = float(os.getenv("CONFIDENCE_THRESHOLD", "0.75"))
     confidence_method: str = os.getenv("CONFIDENCE_METHOD", "self_consistency").strip().lower()

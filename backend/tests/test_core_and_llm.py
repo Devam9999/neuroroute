@@ -207,3 +207,13 @@ def test_health_reports_degraded_after_live_failure(
         assert health["mode"] == "degraded"
         assert health["live_failures"] >= 1
         assert "RuntimeError" in health["last_live_error"]
+
+
+def test_db_path_resolution_relative_and_absolute() -> None:
+    from config import BASE_DIR, _resolve_db_path
+
+    rel = _resolve_db_path("data/neuroroute.db")
+    assert rel == BASE_DIR / "data/neuroroute.db"
+
+    abs_posix = _resolve_db_path("/var/data/neuroroute.db")
+    assert abs_posix == Path("/var/data/neuroroute.db")
