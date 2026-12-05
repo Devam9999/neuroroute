@@ -3,11 +3,18 @@
 from __future__ import annotations
 
 import ast
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 import math
 import operator
 import re
 import statistics
 from typing import Any
+
+MAX_SEQ_LEN = 1000
+MAX_INT_DIGITS = 1000
+MAX_POW_EXP = 100
+MAX_POW_BASE = 10**6
+EVAL_TIMEOUT_S = 1.0
 
 _BINARY_OPS: dict[type[ast.operator], Any] = {
     ast.Add: operator.add,
@@ -55,44 +62,93 @@ def _normalize_expression(expr: str) -> str:
     return normalized
 
 
+def _check_int_bounds(value: Any) -> Any:
+    if isinstance(value, int) and not isinstance(value, bool):
+        if abs(value).bit_length() > MAX_INT_DIGITS * 3.33:
+            raise ValueError("Integer result exceeds safe digit limit")
+    return value
+
+
+def _check_pow_bounds(left: Any, right: Any) -> None:
+    if isinstance(right, (int, float)) and abs(right) > MAX_POW_EXP:
+        raise ValueError("Exponent out of safe bounds")
+    if (
+        isinstance(left, (int, float))
+        and isinstance(right, (int, float))
+        and abs(left) > MAX_POW_BASE
+        and abs(right) > 10
+    ):
+        raise ValueError("Power base and exponent out of safe bounds")
+
+
 def _eval_node(node: ast.AST) -> Any:
     if isinstance(node, ast.Expression):
         return _eval_node(node.body)
     if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
-        return node.value
+        return _check_int_bounds(node.value)
     if isinstance(node, (ast.List, ast.Tuple)):
+        if len(node.elts) > MAX_SEQ_LEN:
+            raise ValueError(f"Sequence length exceeds {MAX_SEQ_LEN}")
         return [_eval_node(elt) for elt in node.elts]
     if isinstance(node, ast.UnaryOp) and type(node.op) in _UNARY_OPS:
-        return _UNARY_OPS[type(node.op)](_eval_node(node.operand))
+        return _check_int_bounds(_UNARY_OPS[type(node.op)](_eval_node(node.operand)))
     if isinstance(node, ast.BinOp) and type(node.op) in _BINARY_OPS:
         left = _eval_node(node.left)
         right = _eval_node(node.right)
-        if isinstance(node.op, ast.Pow) and isinstance(right, (int, float)) and abs(right) > 100:
-            raise ValueError("Exponent out of safe bounds")
-        return _BINARY_OPS[type(node.op)](left, right)
+        if isinstance(node.op, ast.Mult) and (
+            isinstance(left, (list, tuple)) or isinstance(right, (list, tuple))
+        ):
+            raise ValueError("Sequence repetition not allowed")
+        if isinstance(node.op, ast.Pow):
+            _check_pow_bounds(left, right)
+        if isinstance(node.op, (ast.Div, ast.FloorDiv, ast.Mod)) and right == 0:
+            raise ValueError("Division by zero")
+        return _check_int_bounds(_BINARY_OPS[type(node.op)](left, right))
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
         func_name = node.func.id
         if func_name not in _SAFE_FUNCS or node.keywords:
             raise ValueError(f"Disallowed function call: {func_name}")
         args = [_eval_node(arg) for arg in node.args]
-        return _SAFE_FUNCS[func_name](*args)
+        if func_name == "pow" and len(args) >= 2:
+            _check_pow_bounds(args[0], args[1])
+        return _check_int_bounds(_SAFE_FUNCS[func_name](*args))
     raise ValueError(f"Unsupported or unsafe AST node: {type(node).__name__}")
+
+
+def _parse_and_eval(normalized: str) -> Any:
+    tree = ast.parse(normalized, mode="eval")
+    return _eval_node(tree)
 
 
 def evaluate_expression(expr: str) -> dict[str, Any]:
     """Safely evaluate a math/statistics expression using Python's AST."""
     normalized = _normalize_expression(expr)
+    executor = ThreadPoolExecutor(max_workers=1)
     try:
-        tree = ast.parse(normalized, mode="eval")
-        result = _eval_node(tree)
+        future = executor.submit(_parse_and_eval, normalized)
+        result = future.result(timeout=EVAL_TIMEOUT_S)
         if isinstance(result, float):
             result = round(result, 6)
+        elif (
+            isinstance(result, int)
+            and not isinstance(result, bool)
+            and len(str(abs(result))) > 30
+        ):
+            result = str(result)
         return {
             "expression": expr,
             "normalized": normalized,
             "result": result,
             "success": True,
             "error": None,
+        }
+    except FuturesTimeoutError:
+        return {
+            "expression": expr,
+            "normalized": normalized,
+            "result": None,
+            "success": False,
+            "error": "Evaluation timed out",
         }
     except Exception as exc:
         return {
@@ -102,6 +158,8 @@ def evaluate_expression(expr: str) -> dict[str, Any]:
             "success": False,
             "error": str(exc),
         }
+    finally:
+        executor.shutdown(wait=False, cancel_futures=True)
 
 
 def extract_math_expression(query: str) -> str | None:
