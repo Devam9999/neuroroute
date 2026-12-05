@@ -195,3 +195,56 @@ def test_verifier_always_fail_returns_unverified(
     assert body["verified"] is False
     assert body["confidence"] == 0.38
     assert body["verifier_verdict"].startswith("FAIL:")
+
+
+def test_realistic_phrasing_rag_and_math_translation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    test_db = tmp_path / "realistic_phrasing.db"
+    monkeypatch.setattr(database, "settings", replace(settings, db_path=test_db))
+
+    with TestClient(app) as client:
+        r_refund = client.post(
+            "/api/infer",
+            json={"query": "What is our refund window?", "force_simulation": True},
+        )
+        assert r_refund.status_code == 200
+        d_refund = r_refund.json()
+        assert d_refund["route"] == "moderate"
+        assert any(s["doc_id"] == "refund_rules.md" for s in d_refund["rag_sources"])
+
+        r_mul = client.post(
+            "/api/infer",
+            json={"query": "What is 17 * 23?", "force_simulation": True},
+        )
+        assert r_mul.status_code == 200
+        d_mul = r_mul.json()
+        assert d_mul["route"] == "fast"
+        assert d_mul["tool_outputs"][0]["result"] == 391
+        assert d_mul["tool_outputs"][0]["source"] == "extracted"
+
+        r_comp = client.post(
+            "/api/infer",
+            json={
+                "query": "If I invest 5000 at 7% for 3 years compounded annually, what do I get?",
+                "force_simulation": True,
+            },
+        )
+        assert r_comp.status_code == 200
+        d_comp = r_comp.json()
+        assert d_comp["route"] == "high_risk"
+        assert d_comp["tool_outputs"][0]["result"] == 6125.215
+        assert d_comp["tool_outputs"][0]["source"] == "translated"
+
+        r_roi = client.post(
+            "/api/infer",
+            json={
+                "query": "Calculate the ROI if cost is 200 and revenue is 260",
+                "force_simulation": True,
+            },
+        )
+        assert r_roi.status_code == 200
+        d_roi = r_roi.json()
+        assert d_roi["route"] == "high_risk"
+        assert d_roi["tool_outputs"][0]["result"] == 30.0
+        assert d_roi["tool_outputs"][0]["source"] == "translated"

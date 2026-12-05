@@ -45,6 +45,7 @@ class ToolOutput(BaseModel):
     result: Any = None
     success: bool
     error: str | None = None
+    source: Literal["extracted", "translated"] | None = None
 
 
 class BaselineComparison(BaseModel):

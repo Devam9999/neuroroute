@@ -171,3 +171,26 @@ def extract_math_expression(query: str) -> str | None:
     if expr_match:
         return expr_match.group(1)
     return None
+
+
+_COMPOUND_PLAIN_RE = re.compile(
+    r"(\d+(?:\.\d+)?)\s+at\s+(\d+(?:\.\d+)?)%\s+for\s+(\d+(?:\.\d+)?)\s+years?",
+    re.IGNORECASE,
+)
+_ROI_PLAIN_RE = re.compile(
+    r"roi.*?cost\s+(?:is|=)?\s*(\d+(?:\.\d+)?).*?revenue\s+(?:is|=)?\s*(\d+(?:\.\d+)?)",
+    re.IGNORECASE,
+)
+
+
+def translate_plain_math(query: str) -> str | None:
+    """Translate common plain-language financial math phrasing into a Python expression."""
+    compound = _COMPOUND_PLAIN_RE.search(query)
+    if compound:
+        principal, rate, years = compound.groups()
+        return f"{principal} * (1 + {rate}/100) ** {years}"
+    roi = _ROI_PLAIN_RE.search(query)
+    if roi:
+        cost, revenue = roi.groups()
+        return f"({revenue} - {cost}) / {cost} * 100"
+    return None

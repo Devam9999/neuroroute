@@ -85,9 +85,9 @@ def test_benchmark_endpoint(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
 
     assert resp.status_code == 200
     body = resp.json()
-    assert body["total_queries"] == 15
+    assert body["total_queries"] == 19
     assert body["accuracy_pct"] == 100.0
-    assert len(body["results"]) == 15
+    assert len(body["results"]) == 19
     assert all(item["passed"] for item in body["results"])
     assert body["neuroroute_avg_latency_ms"] < body["fixed_avg_latency_ms"]
     assert body["neuroroute_total_cost_usd"] < body["fixed_total_cost_usd"]
@@ -97,7 +97,7 @@ def test_benchmark_endpoint(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
 
     categories = {item["category"] for item in body["results"]}
     assert categories == {"easy", "rag", "high_risk", "escalation"}
-    assert sum(body["route_breakdown"].values()) == 15
+    assert sum(body["route_breakdown"].values()) == 19
 
 
 def test_query_cache_and_policy_learner(

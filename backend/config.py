@@ -29,6 +29,7 @@ class Settings:
     docs_dir: Path = BASE_DIR / os.getenv("DOCS_DIR", "data/docs")
     confidence_threshold: float = float(os.getenv("CONFIDENCE_THRESHOLD", "0.75"))
     confidence_method: str = os.getenv("CONFIDENCE_METHOD", "self_consistency").strip().lower()
+    rag_route_min_score: float = float(os.getenv("RAG_ROUTE_MIN_SCORE", "0.30"))
     cors_origins: tuple[str, ...] = tuple(
         origin.strip()
         for origin in os.getenv(

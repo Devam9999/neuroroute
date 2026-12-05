@@ -12,7 +12,7 @@ from typing import Literal
 
 from config import settings
 from pricing import MODEL_SPECS, TierName, calculate_cost_usd
-from sandbox import extract_math_expression
+from sandbox import extract_math_expression, translate_plain_math
 from schemas import ExecutionMode
 
 try:
@@ -502,6 +502,39 @@ class LLMClient:
                 )
                 return verdict, round(score, 3), "Parsed via regex fallback"
             return "pass", 0.7, "Verification JSON parse fallback"
+
+    def translate_math_expression(
+        self, query: str, force_simulation: bool = False
+    ) -> str | None:
+        """Translate plain-language math into a single Python arithmetic expression."""
+        if not force_simulation and settings.gemini_configured and genai is not None:
+            if self._client is None:
+                try:
+                    self._client = genai.Client(api_key=settings.gemini_api_key)
+                except Exception:
+                    self._client = None
+
+        if not force_simulation and self._client is not None and settings.gemini_configured:
+            prompt = (
+                "Convert this question into ONE Python arithmetic expression using only "
+                "numbers, + - * / ** ( ) and sqrt/round/min/max. Output only the expression.\n\n"
+                f"Question: {query}"
+            )
+            try:
+                response = self._client.models.generate_content(
+                    model=MODEL_SPECS["fast"].model_id,
+                    contents=prompt,
+                )
+                raw = (getattr(response, "text", None) or "").strip()
+                cleaned = re.sub(
+                    r"^```(?:python)?\s*|\s*```$", "", raw, flags=re.IGNORECASE
+                ).strip()
+                if cleaned:
+                    return cleaned
+            except Exception:
+                pass
+
+        return translate_plain_math(query)
 
 
 llm_client = LLMClient()

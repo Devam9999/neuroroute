@@ -192,10 +192,24 @@ def run_inference(
         detail=f"Received query ({len(request.query.split())} words, budget_pref={request.budget_preference:.2f})",
     )
 
-    # 2. Complexity Estimator
+    # 2. Complexity Estimator + Retrieval Pre-Check
     est_dict = estimate_complexity(request.query, request.budget_preference)
     complexity = ComplexitySummary(**est_dict)
     initial_route: RoutePath = complexity.pathway
+
+    pre_chunks = rag_retriever.retrieve(request.query, top_k=1)
+    has_ownership = (
+        re.search(r"\b(our|my company|we|us)\b", request.query.lower()) is not None
+    )
+    if initial_route == "fast" and pre_chunks:
+        top_chunk = pre_chunks[0]
+        if top_chunk.score >= settings.rag_route_min_score or (
+            has_ownership and top_chunk.score >= 0.15
+        ):
+            initial_route = "moderate"
+            complexity.pathway = "moderate"
+            complexity.signals.append(f"rag_precheck:{top_chunk.doc_id}")
+
     add_step(
         step_id="estimator",
         name="Complexity & Risk Estimator",
@@ -242,6 +256,44 @@ def run_inference(
         detail=graph_detail,
     )
 
+    # 3b. Pre-model AST Sandbox on ANY route (extracted or translated math)
+    tool_context = ""
+    math_source: str | None = None
+    math_expr = extract_math_expression(request.query)
+    if math_expr:
+        math_source = "extracted"
+    elif "numeric_computation" in complexity.signals:
+        math_expr = llm_client.translate_math_expression(
+            request.query, force_simulation=request.force_simulation
+        )
+        if math_expr:
+            math_source = "translated"
+
+    if math_expr:
+        eval_res = evaluate_expression(math_expr)
+        tool_outputs.append(
+            ToolOutput(
+                tool="python_ast_sandbox",
+                expression=eval_res["expression"],
+                result=eval_res["result"],
+                success=eval_res["success"],
+                error=eval_res["error"],
+                source=math_source,  # type: ignore[arg-type]
+            )
+        )
+        add_step(
+            step_id="sandbox_tool_pre",
+            name="Python AST Sandbox",
+            node_type="tool",
+            tier=current_route,
+            latency_ms=14.0,
+            detail=f"Evaluated '{math_expr}' ({math_source}) -> {eval_res['result']}",
+        )
+        if eval_res["success"]:
+            tool_context = (
+                f"\nVerified Python Sandbox Result: {math_expr} = {eval_res['result']}"
+            )
+
     # 4. Execution + Confidence Check + Automatic Escalation Loop (max 2 hops)
     threshold = settings.confidence_threshold
     escalated = False
@@ -254,8 +306,9 @@ def run_inference(
 
     for hop in range(3):
         if current_route == "fast":
+            fast_prompt = f"{request.query}{tool_context}" if tool_context else request.query
             llm_res = llm_client.generate(
-                prompt=request.query,
+                prompt=fast_prompt,
                 tier="fast",
                 system_instruction="Answer concisely and accurately.",
                 force_simulation=request.force_simulation,
@@ -266,7 +319,10 @@ def run_inference(
             total_prompt_tokens += llm_res.prompt_tokens
             total_completion_tokens += llm_res.completion_tokens
             total_cost_usd += llm_res.cost_usd
-            answer = llm_res.text
+            if llm_res.execution_mode == "simulated" and tool_outputs and tool_outputs[-1].success:
+                answer = f"{tool_outputs[-1].expression} = {tool_outputs[-1].result}."
+            else:
+                answer = llm_res.text
             confidence = llm_res.confidence
             confidence_method = llm_res.confidence_method
             if _has_ambiguity_signal(request.query) and confidence >= threshold:
@@ -310,9 +366,9 @@ def run_inference(
                 f"[{c.doc_id} | score={c.score}] {c.snippet}" for c in rag_sources
             )
             rag_prompt = (
-                f"Context:\n{context_block}\n\nQuestion: {request.query}"
+                f"Context:\n{context_block}\n\nQuestion: {request.query}{tool_context}"
                 if context_block
-                else request.query
+                else f"{request.query}{tool_context}"
             )
             llm_res = llm_client.generate(
                 prompt=rag_prompt,
@@ -327,7 +383,9 @@ def run_inference(
             total_completion_tokens += llm_res.completion_tokens
             total_cost_usd += llm_res.cost_usd
 
-            if llm_res.execution_mode == "simulated" and rag_sources:
+            if llm_res.execution_mode == "simulated" and tool_outputs and tool_outputs[-1].success:
+                answer = f"{tool_outputs[-1].expression} = {tool_outputs[-1].result}."
+            elif llm_res.execution_mode == "simulated" and rag_sources:
                 answer = (
                     f"Based on {', '.join(c.doc_id for c in rag_sources)}: "
                     f"{rag_sources[0].snippet}"
@@ -365,29 +423,6 @@ def run_inference(
                         )
                         for c in chunks
                     ]
-
-            math_expr = extract_math_expression(request.query)
-            tool_context = ""
-            if math_expr:
-                eval_res = evaluate_expression(math_expr)
-                tool_out = ToolOutput(
-                    tool="python_ast_sandbox",
-                    expression=eval_res["expression"],
-                    result=eval_res["result"],
-                    success=eval_res["success"],
-                    error=eval_res["error"],
-                )
-                tool_outputs.append(tool_out)
-                add_step(
-                    step_id=f"sandbox_tool_{hop}",
-                    name="Python AST Sandbox",
-                    node_type="tool",
-                    tier="high_risk",
-                    latency_ms=14.0,
-                    detail=f"Evaluated '{math_expr}' -> {eval_res['result']}",
-                )
-                if eval_res["success"]:
-                    tool_context = f"\nVerified Python Sandbox Result: {math_expr} = {eval_res['result']}"
 
             heavy_prompt = f"{request.query}{tool_context}"
             llm_res = llm_client.generate(

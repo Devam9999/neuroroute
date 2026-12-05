@@ -34,6 +34,7 @@ export interface ToolOutput {
   result: unknown;
   success: boolean;
   error: string | null;
+  source?: "extracted" | "translated" | null;
 }
 
 export interface BaselineComparison {

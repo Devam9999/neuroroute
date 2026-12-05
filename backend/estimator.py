@@ -34,6 +34,22 @@ _DOMAIN_DOC_KEYWORDS = {
     "sev-2",
     "sla",
     "outage",
+    "refund window",
+    "return",
+    "restocking",
+    "vacation",
+    "holiday",
+    "rate-limit",
+    "throttl",
+    "postmortem",
+    "on-call",
+    "bereavement",
+    "chargeback",
+    "idempotency",
+    "concurrency",
+    "war-room",
+    "sick",
+    "wellness",
 }
 
 _HIGH_RISK_KEYWORDS = {
@@ -68,6 +84,12 @@ _MATH_PATTERN = re.compile(
 
 _TRIVIAL_ARITHMETIC = re.compile(
     r"^\s*(?:what\s+is\s+)?\d{1,4}\s*[\+\-\*\/]\s*\d{1,4}\s*\??\s*$",
+    re.IGNORECASE,
+)
+
+_PLAIN_MATH_PATTERN = re.compile(
+    r"(\d+(?:\.\d+)?\s+at\s+\d+(?:\.\d+)?%\s+for\s+\d+(?:\.\d+)?\s+years?)"
+    r"|(\broi\b.*\bcost\b.*\brevenue\b)",
     re.IGNORECASE,
 )
 
@@ -127,6 +149,9 @@ def estimate_complexity(query: str, budget_preference: float = 0.5) -> dict:
         else:
             score += 0.30
             signals.append("numeric_computation")
+    elif _PLAIN_MATH_PATTERN.search(q):
+        score += 0.30
+        signals.append("numeric_computation")
 
     # Budget preference adjustment (-0.20 at 0.0 cost-saving, +0.22 at 1.0 max-accuracy)
     budget_shift = (budget_pref - 0.5) * 0.42

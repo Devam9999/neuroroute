@@ -35,7 +35,14 @@ BENCHMARK_SUITE: tuple[BenchmarkCase, ...] = (
     BenchmarkCase("Convert 100 Celsius to Fahrenheit.", "easy", 0.5),
     BenchmarkCase("What does JSON stand for?", "easy", 0.5),
     BenchmarkCase("List three primary colors.", "easy", 0.5),
-    # RAG / Policy queries (4) -> Moderate Path with expected doc citations
+    BenchmarkCase("What is 17 * 23?", "easy", 0.5, expected_number=391.0),
+    # RAG / Policy queries (5) -> Moderate Path with expected doc citations
+    BenchmarkCase(
+        "What is our refund window?",
+        "rag",
+        0.5,
+        expected_doc="refund_rules.md",
+    ),
     BenchmarkCase(
         "What is our company refund window and restocking policy?",
         "rag",
@@ -85,6 +92,18 @@ BENCHMARK_SUITE: tuple[BenchmarkCase, ...] = (
         0.5,
         expected_number=450.0,
     ),
+    BenchmarkCase(
+        "If I invest 5000 at 7% for 3 years compounded annually, what do I get?",
+        "high_risk",
+        0.5,
+        expected_number=6125.215,
+    ),
+    BenchmarkCase(
+        "Calculate the ROI if cost is 200 and revenue is 260",
+        "high_risk",
+        0.5,
+        expected_number=30.0,
+    ),
     # Escalation cases (2) -> Initial Fast Path escalating due to low confidence
     BenchmarkCase(
         "Maybe it is unclear whether this edge case should escalate?",
@@ -133,6 +152,17 @@ def _evaluate_accuracy(case: BenchmarkCase, res: InferResponse) -> tuple[bool, s
         if not (res.escalated or res.promoted_by_policy) or res.route != "high_risk":
             return False, "Escalation gate failed"
         return True, f"Escalated -> {res.route}"
+
+    if case.expected_number is not None:
+        matched = any(
+            t.success
+            and isinstance(t.result, (int, float))
+            and abs(float(t.result) - case.expected_number) < 1e-3
+            for t in res.tool_outputs
+        )
+        if not matched:
+            return False, f"Expected tool={case.expected_number}"
+        return True, f"Route={res.route}, tool={case.expected_number}"
 
     return True, f"Route={res.route}"
 
