@@ -395,3 +395,35 @@ def test_feedback_lowers_threshold_and_updates_accuracy(
 
         hist = client.get("/api/policy/history?category=simple").json()["history"]
         assert any(h["reason"] == "feedback" for h in hist)
+
+
+def test_multi_turn_session_memory_resolves_context(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    test_db = tmp_path / "session_memory.db"
+    monkeypatch.setattr(database, "settings", replace(settings, db_path=test_db))
+
+    with TestClient(app) as client:
+        sid = "session-order-test-1"
+        t1 = client.post(
+            "/api/infer",
+            json={
+                "query": "My order total is 500",
+                "session_id": sid,
+                "force_simulation": True,
+            },
+        )
+        assert t1.status_code == 200
+
+        t2 = client.post(
+            "/api/infer",
+            json={
+                "query": "What is 15% of that?",
+                "session_id": sid,
+                "force_simulation": True,
+            },
+        )
+        assert t2.status_code == 200
+        d2 = t2.json()
+        assert "75" in d2["answer"]
+        assert any(t["result"] == 75.0 for t in d2["tool_outputs"])

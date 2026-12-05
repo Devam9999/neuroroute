@@ -2,6 +2,11 @@ export type RoutePath = "fast" | "moderate" | "high_risk";
 export type ComplexityLabel = "low" | "medium" | "high";
 export type ExecutionMode = "live" | "simulated";
 
+export interface ChatMessage {
+  role: string;
+  content: string;
+}
+
 export interface InferRequest {
   query: string;
   budget_preference: number;
@@ -9,6 +14,8 @@ export interface InferRequest {
   hallucination_check?: boolean;
   max_cost_usd?: number | null;
   max_latency_ms?: number | null;
+  session_id?: string | null;
+  history?: ChatMessage[] | null;
 }
 
 export interface StepTrace {

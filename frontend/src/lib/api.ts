@@ -15,6 +15,31 @@ const API_BASE =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") || "http://127.0.0.1:8000";
 
 const ADMIN_KEY_STORAGE = "neuroroute_admin_key";
+const SESSION_ID_STORAGE = "neuroroute_session_id";
+
+function generateSessionId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `sess_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function getOrCreateSessionId(): string {
+  if (typeof window === "undefined") return "";
+  const existing = window.sessionStorage.getItem(SESSION_ID_STORAGE);
+  if (existing) return existing;
+  const fresh = generateSessionId();
+  window.sessionStorage.setItem(SESSION_ID_STORAGE, fresh);
+  return fresh;
+}
+
+export function resetSessionId(): string {
+  const fresh = generateSessionId();
+  if (typeof window !== "undefined") {
+    window.sessionStorage.setItem(SESSION_ID_STORAGE, fresh);
+  }
+  return fresh;
+}
 
 export function getAdminKey(): string {
   if (typeof window === "undefined") return "";

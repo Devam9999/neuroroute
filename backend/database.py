@@ -128,6 +128,20 @@ def init_db(db_path: Path | None = None) -> None:
         )
         conn.execute(
             """
+            CREATE TABLE IF NOT EXISTS session_messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id TEXT NOT NULL,
+                role TEXT NOT NULL,
+                content TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_session_messages_sid ON session_messages(session_id, id)"
+        )
+        conn.execute(
+            """
             CREATE TABLE IF NOT EXISTS policy_history (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 category TEXT NOT NULL,
@@ -525,4 +539,43 @@ def save_benchmark_run(
                 benchmark.model_dump_json(),
                 benchmark.created_at,
             ),
+        )
+
+
+def get_session_history(
+    session_id: str, limit: int = 6, db_path: Path | None = None
+) -> list[dict[str, str]]:
+    """Return up to the last `limit` messages for `session_id` in chronological order."""
+    with db_session(db_path) as conn:
+        rows = conn.execute(
+            """
+            SELECT role, content
+            FROM session_messages
+            WHERE session_id = ?
+            ORDER BY id DESC
+            LIMIT ?
+            """,
+            (session_id, limit),
+        ).fetchall()
+    return [{"role": row["role"], "content": row["content"]} for row in reversed(rows)]
+
+
+def append_session_messages(
+    session_id: str,
+    user_query: str,
+    assistant_answer: str,
+    db_path: Path | None = None,
+) -> None:
+    """Persist a user query and assistant answer pair for `session_id`."""
+    now = datetime.now(timezone.utc).isoformat()
+    with db_session(db_path) as conn:
+        conn.executemany(
+            """
+            INSERT INTO session_messages (session_id, role, content, created_at)
+            VALUES (?, ?, ?, ?)
+            """,
+            [
+                (session_id, "user", user_query, now),
+                (session_id, "assistant", assistant_answer, now),
+            ],
         )

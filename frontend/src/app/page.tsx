@@ -22,7 +22,9 @@ import {
   fetchPolicyHistory,
   fetchRouterStatus,
   fetchTelemetry,
+  getOrCreateSessionId,
   resetPolicy,
+  resetSessionId,
   runBenchmark,
   runInference,
   streamInference,
@@ -31,6 +33,7 @@ import {
 } from "@/lib/api";
 import type {
   BenchmarkResponse,
+  ChatMessage,
   HealthResponse,
   InferRequest,
   InferResponse,
@@ -107,6 +110,8 @@ export default function NeuroRouteDashboard() {
   const [expandedDocs, setExpandedDocs] = useState<Record<string, boolean>>({});
   const [feedbackNote, setFeedbackNote] = useState<string>("");
   const [feedbackSent, setFeedbackSent] = useState<boolean | null>(null);
+  const [sessionId, setSessionId] = useState<string>("");
+  const [thread, setThread] = useState<ChatMessage[]>([]);
 
   const loadInitialData = async () => {
     try {
@@ -129,6 +134,7 @@ export default function NeuroRouteDashboard() {
   };
 
   useEffect(() => {
+    setSessionId(getOrCreateSessionId());
     void loadInitialData();
   }, []);
 
@@ -149,6 +155,7 @@ export default function NeuroRouteDashboard() {
       const reqPayload: InferRequest = {
         query: query.trim(),
         budget_preference: budget,
+        ...(sessionId ? { session_id: sessionId } : {}),
         ...(Number.isFinite(parsedCost) && parsedCost > 0
           ? { max_cost_usd: parsedCost }
           : {}),
@@ -166,6 +173,11 @@ export default function NeuroRouteDashboard() {
         res = await runInference(reqPayload);
       }
       setResult(res);
+      setThread((prev) => [
+        ...prev,
+        { role: "user", content: reqPayload.query },
+        { role: "assistant", content: res.answer },
+      ]);
       const [updatedTel, updatedHist] = await Promise.all([
         fetchTelemetry(),
         fetchPolicyHistory(),
@@ -225,6 +237,18 @@ export default function NeuroRouteDashboard() {
 
   const toggleDoc = (docId: string) => {
     setExpandedDocs((prev) => ({ ...prev, [docId]: !prev[docId] }));
+  };
+
+  const handleNewChat = () => {
+    const freshId = resetSessionId();
+    setSessionId(freshId);
+    setThread([]);
+    setResult(null);
+    setStreamingSteps([]);
+    setStreamingAnswer("");
+    setFeedbackNote("");
+    setFeedbackSent(null);
+    setError(null);
   };
 
   const handleFeedback = async (correct: boolean) => {
@@ -322,7 +346,42 @@ export default function NeuroRouteDashboard() {
                 {p.label}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={handleNewChat}
+              className="ml-auto rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs font-medium text-zinc-300 transition hover:border-zinc-500 hover:text-zinc-100"
+            >
+              New chat
+            </button>
           </div>
+
+          {thread.length > 0 && (
+            <div className="space-y-1.5 rounded-lg border border-zinc-800/80 bg-[#09090B] p-2.5">
+              <div className="flex items-center justify-between text-[10px] font-medium uppercase tracking-wider text-zinc-500">
+                <span>Session Thread ({Math.floor(thread.length / 2)} turns)</span>
+                <span className="font-mono text-zinc-600">
+                  {sessionId.slice(0, 8)}
+                </span>
+              </div>
+              <div className="max-h-36 space-y-1.5 overflow-y-auto pr-1 text-xs">
+                {thread.slice(-6).map((msg, idx) => (
+                  <div
+                    key={`${msg.role}-${idx}`}
+                    className={`rounded-md px-2.5 py-1.5 ${
+                      msg.role === "user"
+                        ? "border border-zinc-800 bg-zinc-900/70 text-zinc-200"
+                        : "border border-zinc-800/60 bg-[#111113] text-zinc-400"
+                    }`}
+                  >
+                    <span className="mr-1.5 font-mono text-[10px] uppercase text-zinc-500">
+                      {msg.role}:
+                    </span>
+                    <span className="line-clamp-2">{msg.content}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           <form onSubmit={handleInfer} className="space-y-3">
             <textarea

@@ -14,6 +14,11 @@ ExecutionMode = Literal["live", "simulated"]
 HealthMode = Literal["live", "degraded", "simulated"]
 
 
+class ChatMessage(BaseModel):
+    role: str
+    content: str
+
+
 class InferRequest(BaseModel):
     query: str = Field(..., min_length=1, max_length=4000)
     budget_preference: float = Field(default=0.5, ge=0.0, le=1.0)
@@ -21,6 +26,8 @@ class InferRequest(BaseModel):
     hallucination_check: bool = True
     max_cost_usd: float | None = Field(default=None, gt=0.0)
     max_latency_ms: float | None = Field(default=None, gt=0.0)
+    session_id: str | None = None
+    history: list[ChatMessage] | None = None
 
 
 class StepTrace(BaseModel):

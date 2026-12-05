@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 from typing import Any, Iterator
 
 from config import settings
-from database import find_semantic_cache_hit, get_cached_payload, set_cached_payload
+from database import (
+    append_session_messages,
+    find_semantic_cache_hit,
+    get_cached_payload,
+    get_session_history,
+    set_cached_payload,
+)
 from estimator import estimate_complexity
 from learned_router import predict_route
 from llm_client import llm_client
@@ -62,6 +69,21 @@ def _has_ambiguity_signal(query: str) -> bool:
     return any(marker in lower for marker in _AMBIGUITY_MARKERS)
 
 
+def _resolve_contextual_math_query(
+    query: str, history_turns: list[dict[str, str]]
+) -> str:
+    """Substitute pronoun references ('that'/'it') with the most recent number in history."""
+    if not history_turns or extract_math_expression(query) is not None:
+        return query
+    if not re.search(r"\b(that|it)\b", query, re.IGNORECASE):
+        return query
+    for turn in reversed(history_turns):
+        nums = re.findall(r"-?\d+(?:\.\d+)?", turn.get("content", ""))
+        if nums:
+            return re.sub(r"\b(that|it)\b", nums[-1], query, flags=re.IGNORECASE)
+    return query
+
+
 def _cache_key(
     query: str,
     budget_preference: float,
@@ -70,12 +92,13 @@ def _cache_key(
     hallucination_check: bool = True,
     max_cost_usd: float | None = None,
     max_latency_ms: float | None = None,
+    history_hash: str = "",
 ) -> str:
     normalized = re.sub(r"\s+", " ", query.strip().lower())
     return (
         f"{normalized}|{round(budget_preference, 2):.2f}"
         f"|{int(force_simulation)}|{int(use_learned_policy)}|{int(hallucination_check)}"
-        f"|{max_cost_usd}|{max_latency_ms}"
+        f"|{max_cost_usd}|{max_latency_ms}|{history_hash}"
     )
 
 
@@ -170,6 +193,28 @@ def iter_inference(
       ('token', str) chunks for streamed answer text, and
       ('result', InferResponse) at termination.
     """
+    history_turns: list[dict[str, str]] = []
+    if request.history is not None:
+        history_turns = [
+            {"role": m.role, "content": m.content} for m in request.history[-6:]
+        ]
+    elif request.session_id:
+        history_turns = get_session_history(request.session_id, limit=6)
+
+    history_block = "\n".join(
+        f"{t['role'].capitalize()}: {t['content']}" for t in history_turns
+    )
+    contextual_query = (
+        f"Conversation history:\n{history_block}\n\nCurrent query: {request.query}"
+        if history_block
+        else request.query
+    )
+    history_hash = (
+        hashlib.sha256(history_block.encode("utf-8")).hexdigest()[:12]
+        if history_block
+        else ""
+    )
+
     effective_use_cache = use_cache and force_route is None
     cache_key = _cache_key(
         request.query,
@@ -179,6 +224,7 @@ def iter_inference(
         request.hallucination_check,
         request.max_cost_usd,
         request.max_latency_ms,
+        history_hash=history_hash,
     )
     if effective_use_cache and use_learned_policy:
         cached = get_cached_payload(cache_key)
@@ -190,6 +236,8 @@ def iter_inference(
                 similarity=1.0,
                 cached_query=str(cached.get("query", request.query)),
             )
+            if request.session_id and force_route is None:
+                append_session_messages(request.session_id, request.query, res.answer)
             yield ("step", res.steps[0])
             yield ("token", res.answer)
             yield ("result", res)
@@ -251,11 +299,11 @@ def iter_inference(
     yield from flush_steps()
 
     # 2. Complexity Estimator + Retrieval Pre-Check
-    est_dict = estimate_complexity(request.query, request.budget_preference)
+    est_dict = estimate_complexity(contextual_query, request.budget_preference)
     complexity = ComplexitySummary(**est_dict)
     initial_route: RoutePath = complexity.pathway
 
-    pre_chunks = rag_retriever.retrieve(request.query, top_k=1)
+    pre_chunks = rag_retriever.retrieve(contextual_query, top_k=1)
     has_ownership = (
         re.search(r"\b(our|my company|we|us)\b", request.query.lower()) is not None
     )
@@ -298,7 +346,12 @@ def iter_inference(
     budget_bucket = _budget_bucket(request.budget_preference)
     query_embedding = None
 
-    if effective_use_cache and use_learned_policy and policy_category != "math_logic":
+    if (
+        effective_use_cache
+        and use_learned_policy
+        and policy_category != "math_logic"
+        and not history_turns
+    ):
         query_embedding = llm_client.embed_text(
             request.query, force_simulation=request.force_simulation
         )
@@ -361,12 +414,13 @@ def iter_inference(
     # 3b. Pre-model AST Sandbox on ANY route (extracted or translated math)
     tool_context = ""
     math_source: str | None = None
-    math_expr = extract_math_expression(request.query)
+    math_query = _resolve_contextual_math_query(request.query, history_turns)
+    math_expr = extract_math_expression(math_query)
     if math_expr:
         math_source = "extracted"
     elif "numeric_computation" in complexity.signals:
         math_expr = llm_client.translate_math_expression(
-            request.query, force_simulation=request.force_simulation
+            math_query, force_simulation=request.force_simulation
         )
         if math_expr:
             math_source = "translated"
@@ -410,7 +464,7 @@ def iter_inference(
 
     for hop in range(3):
         if current_route == "fast":
-            fast_prompt = f"{request.query}{tool_context}" if tool_context else request.query
+            fast_prompt = f"{contextual_query}{tool_context}" if tool_context else contextual_query
             llm_res = llm_client.generate(
                 prompt=fast_prompt,
                 tier="fast",
@@ -465,7 +519,7 @@ def iter_inference(
             yield from flush_steps()
 
         elif current_route == "moderate":
-            chunks = rag_retriever.retrieve(request.query, top_k=2)
+            chunks = rag_retriever.retrieve(contextual_query, top_k=2)
             rag_sources = [
                 RagSource(
                     doc_id=c.doc_id,
@@ -492,9 +546,9 @@ def iter_inference(
                 f"[{c.doc_id} | score={c.score}] {c.snippet}" for c in rag_sources
             )
             rag_prompt = (
-                f"Context:\n{context_block}\n\nQuestion: {request.query}{tool_context}"
+                f"Context:\n{context_block}\n\nQuestion: {contextual_query}{tool_context}"
                 if context_block
-                else f"{request.query}{tool_context}"
+                else f"{contextual_query}{tool_context}"
             )
             llm_res = llm_client.generate(
                 prompt=rag_prompt,
@@ -559,7 +613,7 @@ def iter_inference(
         else:  # high_risk
             # Optional RAG enrichment if domain docs match
             if not rag_sources:
-                chunks = rag_retriever.retrieve(request.query, top_k=2)
+                chunks = rag_retriever.retrieve(contextual_query, top_k=2)
                 if chunks and chunks[0].score >= 0.25:
                     rag_sources = [
                         RagSource(
@@ -571,7 +625,7 @@ def iter_inference(
                         for c in chunks
                     ]
 
-            heavy_prompt = f"{request.query}{tool_context}"
+            heavy_prompt = f"{contextual_query}{tool_context}"
             llm_res = llm_client.generate(
                 prompt=heavy_prompt,
                 tier="complex",
@@ -825,8 +879,10 @@ def iter_inference(
         record_policy_outcome(
             policy_category, escalated, trace_id=response.trace_id
         )
-    should_cache = effective_use_cache and not (
-        execution_mode == "simulated" and not request.force_simulation
+    should_cache = (
+        effective_use_cache
+        and not history_turns
+        and not (execution_mode == "simulated" and not request.force_simulation)
     )
     if should_cache:
         if query_embedding is None:
@@ -840,6 +896,9 @@ def iter_inference(
             policy_category=policy_category,
             budget_bucket=budget_bucket,
         )
+
+    if request.session_id and force_route is None:
+        append_session_messages(request.session_id, request.query, response.answer)
 
     words = response.answer.split(" ")
     for i in range(0, len(words), 4):
