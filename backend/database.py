@@ -121,6 +121,18 @@ def init_db(db_path: Path | None = None) -> None:
         )
         conn.execute(
             """
+            CREATE TABLE IF NOT EXISTS model_health (
+                model_id TEXT PRIMARY KEY,
+                total_calls INTEGER NOT NULL,
+                error_count INTEGER NOT NULL,
+                error_rate REAL NOT NULL,
+                p95_latency_ms REAL NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
             CREATE TABLE IF NOT EXISTS query_cache (
                 cache_key TEXT PRIMARY KEY,
                 payload_json TEXT NOT NULL,

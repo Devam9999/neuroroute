@@ -1,0 +1,65 @@
+[
+  {
+    "id": "gemini-2.5-flash-lite",
+    "provider": "gemini",
+    "tier": "fast",
+    "input_per_1m_usd": 0.075,
+    "output_per_1m_usd": 0.30,
+    "target_latency_ms": 115.0,
+    "enabled": true
+  },
+  {
+    "id": "llama3.2:3b",
+    "provider": "openai_compat",
+    "tier": "fast",
+    "input_per_1m_usd": 0.10,
+    "output_per_1m_usd": 0.35,
+    "target_latency_ms": 180.0,
+    "enabled": true
+  },
+  {
+    "id": "gemini-2.5-flash",
+    "provider": "gemini",
+    "tier": "moderate",
+    "input_per_1m_usd": 0.15,
+    "output_per_1m_usd": 0.60,
+    "target_latency_ms": 560.0,
+    "enabled": true
+  },
+  {
+    "id": "qwen2.5:14b",
+    "provider": "openai_compat",
+    "tier": "moderate",
+    "input_per_1m_usd": 0.20,
+    "output_per_1m_usd": 0.70,
+    "target_latency_ms": 650.0,
+    "enabled": true
+  },
+  {
+    "id": "gemini-2.5-pro",
+    "provider": "gemini",
+    "tier": "complex",
+    "input_per_1m_usd": 1.25,
+    "output_per_1m_usd": 5.00,
+    "target_latency_ms": 1950.0,
+    "enabled": true
+  },
+  {
+    "id": "deepseek-r1:32b",
+    "provider": "openai_compat",
+    "tier": "complex",
+    "input_per_1m_usd": 1.50,
+    "output_per_1m_usd": 5.50,
+    "target_latency_ms": 2100.0,
+    "enabled": true
+  },
+  {
+    "id": "gemini-2.5-flash",
+    "provider": "gemini",
+    "tier": "verifier",
+    "input_per_1m_usd": 0.15,
+    "output_per_1m_usd": 0.60,
+    "target_latency_ms": 550.0,
+    "enabled": true
+  }
+]

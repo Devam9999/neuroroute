@@ -71,6 +71,7 @@ class LLMResult:
     confidence_method: str = "heuristic"
     sample_texts: tuple[str, str] | None = None
     agreement_score: float | None = None
+    failover_from: str | None = None
 
 
 @dataclass(frozen=True)
@@ -90,6 +91,7 @@ class VerifierResult:
     confidence_method: str = "heuristic"
     sample_texts: tuple[str, str] | None = None
     agreement_score: float | None = None
+    failover_from: str | None = None
 
 
 class LLMClient:
@@ -202,6 +204,30 @@ class LLMClient:
                 )
             except Exception as exc:
                 _record_live_failure(exc)
+                from providers.registry import provider_registry
+
+                raw_res, failover_from = provider_registry.generate_with_failover(
+                    tier=tier,
+                    prompt=prompt,
+                    system=system_instruction,
+                    force_simulation=False,
+                )
+                if raw_res.execution_mode == "live":
+                    return LLMResult(
+                        text=raw_res.text,
+                        confidence=self._estimate_confidence(prompt, raw_res.text, tier),
+                        prompt_tokens=raw_res.prompt_tokens,
+                        completion_tokens=raw_res.completion_tokens,
+                        latency_ms=raw_res.latency_ms,
+                        cost_usd=calculate_cost_usd(
+                            tier, raw_res.prompt_tokens, raw_res.completion_tokens
+                        ),
+                        model_id=raw_res.model_id,
+                        execution_mode="live",
+                        fallback_reason=None,
+                        confidence_method="heuristic",
+                        failover_from=failover_from or spec.model_id,
+                    )
                 return self._simulate(
                     prompt=prompt,
                     tier=tier,

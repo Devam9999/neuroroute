@@ -421,7 +421,10 @@ def run_inference(
                 latency_ms=llm_res.latency_ms,
                 tokens_used=llm_res.prompt_tokens + llm_res.completion_tokens,
                 cost_usd=llm_res.cost_usd,
-                detail=f"Model={llm_res.model_id}, confidence={confidence:.2f}",
+                detail=(
+                    f"Model={llm_res.model_id}, confidence={confidence:.2f}"
+                    + (f", failover_from={llm_res.failover_from}" if llm_res.failover_from else "")
+                ),
             )
             if request.hallucination_check and llm_res.agreement_score is not None:
                 s1, s2 = llm_res.sample_texts or ("", "")
@@ -508,7 +511,10 @@ def run_inference(
                 latency_ms=llm_res.latency_ms,
                 tokens_used=llm_res.prompt_tokens + llm_res.completion_tokens,
                 cost_usd=llm_res.cost_usd,
-                detail=f"Model={llm_res.model_id}, confidence={confidence:.2f}",
+                detail=(
+                    f"Model={llm_res.model_id}, confidence={confidence:.2f}"
+                    + (f", failover_from={llm_res.failover_from}" if llm_res.failover_from else "")
+                ),
             )
             if request.hallucination_check and llm_res.agreement_score is not None:
                 s1, s2 = llm_res.sample_texts or ("", "")
@@ -573,7 +579,10 @@ def run_inference(
                 latency_ms=llm_res.latency_ms,
                 tokens_used=llm_res.prompt_tokens + llm_res.completion_tokens,
                 cost_usd=llm_res.cost_usd,
-                detail=f"Model={llm_res.model_id}, raw_confidence={llm_res.confidence:.2f}",
+                detail=(
+                    f"Model={llm_res.model_id}, raw_confidence={llm_res.confidence:.2f}"
+                    + (f", failover_from={llm_res.failover_from}" if llm_res.failover_from else "")
+                ),
             )
 
             # Secondary Verifier model check with real authority (max 1 retry on fail)
