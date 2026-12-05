@@ -37,6 +37,7 @@ class Settings:
     confidence_threshold: float = float(os.getenv("CONFIDENCE_THRESHOLD", "0.75"))
     confidence_method: str = os.getenv("CONFIDENCE_METHOD", "self_consistency").strip().lower()
     rag_route_min_score: float = float(os.getenv("RAG_ROUTE_MIN_SCORE", "0.30"))
+    rag_min_cite_score: float = float(os.getenv("RAG_MIN_CITE_SCORE", "0.25"))
     policy_window: int = int(os.getenv("POLICY_WINDOW", "20"))
     cache_ttl_s: int = int(os.getenv("CACHE_TTL_S", "86400"))
     admin_api_key: str = os.getenv("ADMIN_API_KEY", "").strip()

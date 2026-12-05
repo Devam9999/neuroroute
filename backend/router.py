@@ -572,6 +572,7 @@ def iter_inference(
                     snippet=c.snippet,
                 )
                 for c in chunks
+                if c.score >= settings.rag_min_cite_score
             ]
             add_step(
                 step_id=f"rag_retrieve_{hop}",
@@ -668,16 +669,16 @@ def iter_inference(
             # Optional RAG enrichment if domain docs match
             if not rag_sources:
                 chunks = rag_retriever.retrieve(contextual_query, top_k=2)
-                if chunks and chunks[0].score >= 0.25:
-                    rag_sources = [
-                        RagSource(
-                            doc_id=c.doc_id,
-                            title=c.title,
-                            score=c.score,
-                            snippet=c.snippet,
-                        )
-                        for c in chunks
-                    ]
+                rag_sources = [
+                    RagSource(
+                        doc_id=c.doc_id,
+                        title=c.title,
+                        score=c.score,
+                        snippet=c.snippet,
+                    )
+                    for c in chunks
+                    if c.score >= settings.rag_min_cite_score
+                ]
 
             heavy_prompt = f"{contextual_query}{tool_context}{schema_error_hint}"
             llm_res = llm_client.generate(

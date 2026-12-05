@@ -210,6 +210,7 @@ export default function NeuroRouteDashboard() {
   );
   const [benchmark, setBenchmark] = useState<BenchmarkResponse | null>(null);
   const [expandedDocs, setExpandedDocs] = useState<Record<string, boolean>>({});
+  const [showWeakMatches, setShowWeakMatches] = useState<boolean>(false);
   const [feedbackNote, setFeedbackNote] = useState<string>("");
   const [feedbackSent, setFeedbackSent] = useState<boolean | null>(null);
   const [sessionId, setSessionId] = useState<string>("");
@@ -362,6 +363,7 @@ export default function NeuroRouteDashboard() {
     setInferLoading(true);
     setError(null);
     setExpandedDocs({});
+    setShowWeakMatches(false);
     setResult(null);
     setStreamingSteps([]);
     setStreamingAnswer("");
@@ -1105,47 +1107,108 @@ export default function NeuroRouteDashboard() {
                   Evidence &amp; Verification
                 </div>
 
-                {result.rag_sources.length > 0 && (
-                  <div className="space-y-1.5">
-                    <div className="flex items-center gap-1.5 text-[11px] font-medium text-sky-300">
-                      <BookOpen className="h-3.5 w-3.5" />
-                      RAG Sources ({result.rag_sources.length})
-                    </div>
-                    {result.rag_sources.map((src, idx) => {
-                      const docKey = `${src.doc_id}-${idx}`;
-                      const open = !!expandedDocs[docKey];
-                      return (
-                        <div
-                          key={docKey}
-                          className="rounded border border-zinc-800 bg-[#111113]"
+                {result.rag_sources.length > 0 && (() => {
+                  const strongSources = result.rag_sources.filter(
+                    (s) => s.score >= 0.25
+                  );
+                  const weakSources = result.rag_sources.filter(
+                    (s) => s.score < 0.25
+                  );
+                  const renderSourceCard = (
+                    src: (typeof result.rag_sources)[number],
+                    idx: number,
+                    weak: boolean
+                  ) => {
+                    const docKey = `${weak ? "weak-" : ""}${src.doc_id}-${idx}`;
+                    const open = !!expandedDocs[docKey];
+                    const barPct = Math.min(100, Math.max(4, Math.round(src.score * 100)));
+                    return (
+                      <div
+                        key={docKey}
+                        className="rounded border border-zinc-800 bg-[#111113]"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleDoc(docKey)}
+                          className={`flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left font-mono text-[11px] hover:bg-zinc-900 ${
+                            weak ? "text-zinc-400" : "text-zinc-200"
+                          }`}
                         >
-                          <button
-                            type="button"
-                            onClick={() => toggleDoc(docKey)}
-                            className="flex w-full items-center justify-between px-2.5 py-1.5 text-left font-mono text-[11px] text-zinc-200 hover:bg-zinc-900"
-                          >
-                            <span className="flex items-center gap-1.5">
-                              {open ? (
-                                <ChevronDown className="h-3 w-3 text-zinc-400" />
-                              ) : (
-                                <ChevronRight className="h-3 w-3 text-zinc-400" />
-                              )}
-                              {src.doc_id}
+                          <span className="flex min-w-0 items-center gap-1.5">
+                            {open ? (
+                              <ChevronDown className="h-3 w-3 shrink-0 text-zinc-400" />
+                            ) : (
+                              <ChevronRight className="h-3 w-3 shrink-0 text-zinc-400" />
+                            )}
+                            <span className="truncate">{src.doc_id}</span>
+                          </span>
+                          <span className="flex shrink-0 items-center gap-1.5">
+                            <span className="h-1.5 w-12 overflow-hidden rounded-full bg-zinc-800">
+                              <span
+                                className={`block h-full rounded-full ${
+                                  weak ? "bg-zinc-500" : "bg-sky-400"
+                                }`}
+                                style={{ width: `${barPct}%` }}
+                              />
                             </span>
-                            <span className="tabular-nums text-sky-300">
+                            <span
+                              className={`tabular-nums ${
+                                weak ? "text-zinc-400" : "text-sky-300"
+                              }`}
+                            >
                               {src.score.toFixed(2)}
                             </span>
+                          </span>
+                        </button>
+                        {open && (
+                          <p className="border-t border-zinc-800 px-2.5 py-2 text-[11px] leading-relaxed text-zinc-400">
+                            {src.snippet}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  };
+
+                  return (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-1.5 text-[11px] font-medium text-sky-300">
+                        <BookOpen className="h-3.5 w-3.5" />
+                        RAG Sources ({strongSources.length})
+                      </div>
+                      {strongSources.length === 0 && (
+                        <p className="text-[11px] text-zinc-400">
+                          No strong citations (≥ 0.25).
+                        </p>
+                      )}
+                      {strongSources.map((src, idx) =>
+                        renderSourceCard(src, idx, false)
+                      )}
+                      {weakSources.length > 0 && (
+                        <div className="pt-1">
+                          <button
+                            type="button"
+                            onClick={() => setShowWeakMatches((prev) => !prev)}
+                            className="inline-flex items-center gap-1 text-[11px] text-zinc-400 hover:text-zinc-300"
+                          >
+                            {showWeakMatches ? (
+                              <ChevronDown className="h-3 w-3" />
+                            ) : (
+                              <ChevronRight className="h-3 w-3" />
+                            )}
+                            Weak matches ({weakSources.length})
                           </button>
-                          {open && (
-                            <p className="border-t border-zinc-800 px-2.5 py-2 text-[11px] leading-relaxed text-zinc-400">
-                              {src.snippet}
-                            </p>
+                          {showWeakMatches && (
+                            <div className="mt-1.5 space-y-1.5">
+                              {weakSources.map((src, idx) =>
+                                renderSourceCard(src, idx, true)
+                              )}
+                            </div>
                           )}
                         </div>
-                      );
-                    })}
-                  </div>
-                )}
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {result.tool_outputs.length > 0 && (
                   <div className="space-y-1.5">

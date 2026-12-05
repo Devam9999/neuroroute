@@ -629,3 +629,37 @@ def test_active_threshold_reflects_learned_policy(
         body = follow.json()
         assert body["policy_category"] == "ambiguous"
         assert body["active_threshold"] < 0.75
+
+
+def test_rag_min_cite_score_filters_weak_citations(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    test_db = tmp_path / "rag_cite_filter.db"
+    monkeypatch.setattr(database, "settings", replace(settings, db_path=test_db))
+
+    with TestClient(app) as client:
+        # Ambiguous query may match a weak snippet (< 0.25) -> must be excluded
+        amb = client.post(
+            "/api/infer",
+            json={
+                "query": "Maybe it is unclear whether this edge case should escalate?",
+                "budget_preference": 0.0,
+                "force_simulation": True,
+            },
+        )
+        assert amb.status_code == 200
+        for src in amb.json()["rag_sources"]:
+            assert src["score"] >= 0.25
+
+        # Strong policy query -> leave_policy.md (>= 0.25) must be included
+        leave = client.post(
+            "/api/infer",
+            json={
+                "query": "What is the PTO annual leave carryover limit?",
+                "force_simulation": True,
+            },
+        )
+        assert leave.status_code == 200
+        leave_sources = leave.json()["rag_sources"]
+        assert any(s["doc_id"] == "leave_policy.md" for s in leave_sources)
+        assert all(s["score"] >= 0.25 for s in leave_sources)
