@@ -169,9 +169,21 @@ export default function NeuroRouteDashboard() {
           <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] tabular-nums">
             {health ? (
               <>
-                <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-emerald-300">
+                <span
+                  title={
+                    health.mode === "degraded"
+                      ? health.last_live_error ||
+                        "Live Gemini call failed; falling back to simulation"
+                      : undefined
+                  }
+                  className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 ${
+                    health.mode === "degraded"
+                      ? "border-amber-500/40 bg-amber-500/15 text-amber-300"
+                      : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                  }`}
+                >
                   <Activity className="h-3 w-3" />
-                  OK · {health.mode}
+                  {health.mode === "degraded" ? "DEGRADED · fallback" : `OK · ${health.mode}`}
                 </span>
                 <span className="rounded-md border border-zinc-800 bg-[#111113] px-2.5 py-1 text-zinc-300">
                   reqs: {telemetry?.total_requests ?? 0}

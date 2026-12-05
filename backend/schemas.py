@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 RoutePath = Literal["fast", "moderate", "high_risk"]
 ComplexityLabel = Literal["low", "medium", "high"]
 ExecutionMode = Literal["live", "simulated"]
+HealthMode = Literal["live", "degraded", "simulated"]
 
 
 class InferRequest(BaseModel):
@@ -102,11 +103,15 @@ class InferResponse(BaseModel):
 
 class HealthResponse(BaseModel):
     status: Literal["ok"] = "ok"
-    mode: ExecutionMode
+    mode: HealthMode
     gemini_configured: bool
     default_mode: ExecutionMode
     db_ready: bool
     knowledge_docs_count: int
+    last_live_success_at: str | None = None
+    last_live_error: str | None = None
+    live_calls: int = 0
+    live_failures: int = 0
     version: str = "0.1.0"
 
 

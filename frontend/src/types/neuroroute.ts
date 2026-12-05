@@ -89,11 +89,15 @@ export interface InferResponse {
 
 export interface HealthResponse {
   status: "ok";
-  mode: ExecutionMode;
+  mode: "live" | "degraded" | "simulated";
   gemini_configured: boolean;
   default_mode: ExecutionMode;
   db_ready: boolean;
   knowledge_docs_count: number;
+  last_live_success_at?: string | null;
+  last_live_error?: string | null;
+  live_calls?: number;
+  live_failures?: number;
   version: string;
 }
 

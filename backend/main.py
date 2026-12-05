@@ -16,11 +16,13 @@ from database import (
     save_benchmark_run,
     save_trace,
 )
+import llm_client as llm_client_mod
 from policy import reset_policies
 from router import run_inference
 from schemas import (
     BenchmarkRequest,
     BenchmarkResponse,
+    HealthMode,
     HealthResponse,
     InferRequest,
     InferResponse,
@@ -52,21 +54,44 @@ app.add_middleware(
 
 
 @app.get("/api/health", response_model=HealthResponse, tags=["system"])
-def health_check() -> HealthResponse:
-    """Return service health, Gemini configuration status, DB readiness, and RAG doc count."""
+def health_check(probe: bool = False) -> HealthResponse:
+    """Return service health, live/degraded/simulated mode, DB readiness, and RAG doc count."""
     docs_count = (
         len(list(settings.docs_dir.glob("*.md")))
         if settings.docs_dir.exists()
         else 0
     )
-    mode = "live" if settings.gemini_configured else "simulated"
+    gemini_configured = llm_client_mod.settings.gemini_configured
+    if probe and gemini_configured:
+        llm_client_mod.llm_client.generate(
+            prompt="Reply OK",
+            tier="fast",
+            force_simulation=False,
+            simulate_delay=False,
+        )
+
+    live_health = llm_client_mod.get_live_health()
+    if not gemini_configured:
+        mode: HealthMode = "simulated"
+        default_mode = "simulated"
+    elif live_health["last_live_error"] is not None:
+        mode = "degraded"
+        default_mode = "live"
+    else:
+        mode = "live"
+        default_mode = "live"
+
     return HealthResponse(
         status="ok",
         mode=mode,
-        gemini_configured=settings.gemini_configured,
-        default_mode=mode,
+        gemini_configured=gemini_configured,
+        default_mode=default_mode,  # type: ignore[arg-type]
         db_ready=check_db_ready(),
         knowledge_docs_count=docs_count,
+        last_live_success_at=live_health["last_live_success_at"],
+        last_live_error=live_health["last_live_error"],
+        live_calls=live_health["live_calls"],
+        live_failures=live_health["live_failures"],
     )
 
 

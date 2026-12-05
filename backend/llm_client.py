@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 import hashlib
 import json
 import re
 import time
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 from config import settings
 from pricing import MODEL_SPECS, TierName, calculate_cost_usd
@@ -21,6 +22,35 @@ try:
 except ImportError:  # pragma: no cover - handled gracefully in fallback
     genai = None  # type: ignore[assignment]
     genai_types = None  # type: ignore[assignment]
+
+
+last_live_success_at: str | None = None
+last_live_error: str | None = None
+live_calls: int = 0
+live_failures: int = 0
+
+
+def _record_live_success() -> None:
+    global last_live_success_at, last_live_error, live_calls
+    live_calls += 1
+    last_live_success_at = datetime.now(timezone.utc).isoformat()
+    last_live_error = None
+
+
+def _record_live_failure(exc: Exception) -> None:
+    global last_live_error, live_calls, live_failures
+    live_calls += 1
+    live_failures += 1
+    last_live_error = f"{type(exc).__name__}: {str(exc)[:180]}"
+
+
+def get_live_health() -> dict[str, Any]:
+    return {
+        "last_live_success_at": last_live_success_at,
+        "last_live_error": last_live_error,
+        "live_calls": live_calls,
+        "live_failures": live_failures,
+    }
 
 
 @dataclass(frozen=True)
@@ -135,6 +165,7 @@ class LLMClient:
                     confidence = self._estimate_confidence(prompt, text, tier)
                     used_method = "heuristic"
 
+                _record_live_success()
                 return LLMResult(
                     text=text,
                     confidence=confidence,
@@ -148,6 +179,7 @@ class LLMClient:
                     confidence_method=used_method,
                 )
             except Exception as exc:
+                _record_live_failure(exc)
                 return self._simulate(
                     prompt=prompt,
                     tier=tier,
@@ -262,6 +294,7 @@ class LLMClient:
         total_prompt = p1 + p2
         total_completion = c1 + c2
         total_cost = calculate_cost_usd(tier, total_prompt, total_completion)
+        _record_live_success()
         return LLMResult(
             text=t1,
             confidence=confidence,
@@ -407,6 +440,7 @@ class LLMClient:
                     getattr(usage, "candidates_token_count", 0)
                     or max(16, len(raw_text.split()) * 2)
                 )
+                _record_live_success()
                 return VerifierResult(
                     verdict=verdict,
                     score=score,
@@ -422,6 +456,7 @@ class LLMClient:
                     fallback_reason=None,
                 )
             except Exception as exc:
+                _record_live_failure(exc)
                 return self._simulate_verify(
                     query=query,
                     answer=answer,
@@ -530,9 +565,10 @@ class LLMClient:
                     r"^```(?:python)?\s*|\s*```$", "", raw, flags=re.IGNORECASE
                 ).strip()
                 if cleaned:
+                    _record_live_success()
                     return cleaned
-            except Exception:
-                pass
+            except Exception as exc:
+                _record_live_failure(exc)
 
         return translate_plain_math(query)
 

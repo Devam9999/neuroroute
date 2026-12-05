@@ -159,3 +159,51 @@ def test_self_rating_parses_and_strips_line(monkeypatch) -> None:
     assert res.text == "Paris is the capital of France."
     assert res.confidence == 0.92
     assert res.confidence_method == "self_rating"
+
+
+def test_health_reports_degraded_after_live_failure(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    from config import settings
+    import database
+    import llm_client as llm_client_mod
+
+    test_db = tmp_path / "degraded_health.db"
+    monkeypatch.setattr(database, "settings", replace(settings, db_path=test_db))
+    live_settings = replace(
+        settings,
+        gemini_api_key="test-key",
+        force_simulation=False,
+        confidence_method="heuristic",
+    )
+    monkeypatch.setattr(llm_client_mod, "settings", live_settings)
+    monkeypatch.setattr(llm_client_mod, "last_live_error", None)
+    monkeypatch.setattr(llm_client_mod, "last_live_success_at", None)
+    monkeypatch.setattr(llm_client_mod, "live_calls", 0)
+    monkeypatch.setattr(llm_client_mod, "live_failures", 0)
+
+    class FailingModels:
+        def generate_content(self, **_kwargs):
+            raise RuntimeError("429 quota exceeded")
+
+    monkeypatch.setattr(
+        llm_client_mod.llm_client, "_client", SimpleNamespace(models=FailingModels())
+    )
+
+    with TestClient(app) as client:
+        infer_resp = client.post(
+            "/api/infer",
+            json={"query": "What is the capital of France?", "force_simulation": False},
+        )
+        assert infer_resp.status_code == 200
+        assert infer_resp.json()["execution_mode"] == "simulated"
+
+        health_resp = client.get("/api/health")
+        assert health_resp.status_code == 200
+        health = health_resp.json()
+        assert health["mode"] == "degraded"
+        assert health["live_failures"] >= 1
+        assert "RuntimeError" in health["last_live_error"]
