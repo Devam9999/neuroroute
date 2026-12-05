@@ -209,19 +209,19 @@ export function TelemetryCharts({
       {/* KPI Strip */}
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
         <div className="rounded-lg border border-zinc-800/80 bg-[#09090B]/80 p-3">
-          <div className="text-[11px] text-zinc-500">Requests</div>
+          <div className="text-[11px] text-zinc-400">Requests</div>
           <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-zinc-100">
             {totalRequests}
           </div>
         </div>
         <div className="rounded-lg border border-zinc-800/80 bg-[#09090B]/80 p-3">
-          <div className="text-[11px] text-zinc-500">Avg Latency</div>
+          <div className="text-[11px] text-zinc-400">Avg Latency</div>
           <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-sky-300">
             {(telemetry?.avg_latency_ms ?? 0).toFixed(1)} ms
           </div>
         </div>
         <div className="rounded-lg border border-zinc-800/80 bg-[#09090B]/80 p-3">
-          <div className="text-[11px] text-zinc-500">Cost Saved</div>
+          <div className="text-[11px] text-zinc-400">Cost Saved</div>
           {totalRequests < 5 && !benchmark ? (
             <div className="mt-1 text-xs text-zinc-400">
               Need ≥ 5 requests for a stable estimate
@@ -233,7 +233,7 @@ export function TelemetryCharts({
           )}
         </div>
         <div className="rounded-lg border border-zinc-800/80 bg-[#09090B]/80 p-3">
-          <div className="text-[11px] text-zinc-500">Latency Saved</div>
+          <div className="text-[11px] text-zinc-400">Latency Saved</div>
           {totalRequests < 5 && !benchmark ? (
             <div className="mt-1 text-xs text-zinc-400">
               Need ≥ 5 requests for a stable estimate
@@ -245,7 +245,7 @@ export function TelemetryCharts({
           )}
         </div>
         <div className="rounded-lg border border-zinc-800/80 bg-[#09090B]/80 p-3">
-          <div className="text-[11px] text-zinc-500">Escalation Rate</div>
+          <div className="text-[11px] text-zinc-400">Escalation Rate</div>
           <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-amber-300">
             {(telemetry?.escalation_rate ?? 0).toFixed(1)}%
           </div>
@@ -279,7 +279,7 @@ export function TelemetryCharts({
             <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
               Policy Adaptation Matrix
             </h3>
-            <p className="text-[11px] text-zinc-500">
+            <p className="text-[11px] text-zinc-400">
               Two-way EMA threshold (0.45–0.85) over last 20 events (min 5): &gt; 25% lowers 0.05, &lt; 10% raises 0.05
             </p>
           </div>
@@ -381,7 +381,7 @@ export function TelemetryCharts({
                     {(p.escalation_rate * 100).toFixed(0)}% esc ({p.escalations})
                   </span>
                 </div>
-                <div className="mt-1 flex items-center justify-between font-mono text-[10px] tabular-nums text-zinc-500">
+                <div className="mt-1 flex items-center justify-between font-mono text-[10px] tabular-nums text-zinc-400">
                   <span>User accuracy</span>
                   <span className="text-zinc-300">
                     {p.user_accuracy !== null && p.user_accuracy !== undefined
@@ -402,7 +402,7 @@ export function TelemetryCharts({
             <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
               Router (LogisticRegression)
             </h3>
-            <p className="font-mono text-[11px] tabular-nums text-zinc-500">
+            <p className="font-mono text-[11px] tabular-nums text-zinc-400">
               version: {routerStatus?.version ?? "none"} · samples:{" "}
               {routerStatus?.samples ?? 0} · CV accuracy:{" "}
               {((routerStatus?.accuracy_cv ?? 0) * 100).toFixed(1)}%

@@ -565,7 +565,7 @@ export default function NeuroRouteDashboard() {
               <p className="text-xs text-zinc-300">
                 Routes each query to the cheapest model that can answer it, checks confidence, verifies with tools, and escalates when unsure.
               </p>
-              <p className="text-[11px] text-zinc-500">
+              <p className="text-[11px] text-zinc-400">
                 SNH-AI-02 Observability Console · Default gate 0.75 · adaptive per category
               </p>
             </div>
@@ -655,7 +655,7 @@ export default function NeuroRouteDashboard() {
         {/* Query Composer & Controls */}
         <section className="space-y-3.5 rounded-xl border border-zinc-800/90 bg-[#111113] p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]">
           <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
-            <span className="mr-1 shrink-0 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+            <span className="mr-1 shrink-0 text-[11px] font-medium uppercase tracking-wider text-zinc-400">
               Presets:
             </span>
             {PRESETS.map((p) => (
@@ -741,7 +741,7 @@ export default function NeuroRouteDashboard() {
 
           {thread.length > 0 && (
             <div className="space-y-1.5 rounded-lg border border-zinc-800/80 bg-[#09090B] p-2.5">
-              <div className="flex items-center justify-between text-[10px] font-medium uppercase tracking-wider text-zinc-500">
+              <div className="flex items-center justify-between text-[10px] font-medium uppercase tracking-wider text-zinc-400">
                 <span>Session Thread ({Math.floor(thread.length / 2)} turns)</span>
                 <span className="font-mono text-zinc-600">
                   {sessionId.slice(0, 8)}
@@ -757,7 +757,7 @@ export default function NeuroRouteDashboard() {
                         : "border border-zinc-800/60 bg-[#111113] text-zinc-400"
                     }`}
                   >
-                    <span className="mr-1.5 font-mono text-[10px] uppercase text-zinc-500">
+                    <span className="mr-1.5 font-mono text-[10px] uppercase text-zinc-400">
                       {msg.role}:
                     </span>
                     <span className="line-clamp-2">{msg.content}</span>
@@ -769,7 +769,15 @@ export default function NeuroRouteDashboard() {
 
           <form onSubmit={handleInfer} className="space-y-3">
             <div>
+              <label
+                htmlFor="inference-query"
+                className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-zinc-400"
+              >
+                Query
+              </label>
               <textarea
+                id="inference-query"
+                aria-label="Inference query"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => {
@@ -795,7 +803,7 @@ export default function NeuroRouteDashboard() {
                   <span>Budget ↔ Accuracy</span>
                   <span className="font-mono tabular-nums text-zinc-200">
                     {budget.toFixed(2)}{" "}
-                    <span className="text-zinc-500">
+                    <span className="text-zinc-400">
                       {budget <= 0.25
                         ? "(Cost-Saver)"
                         : budget >= 0.75
@@ -810,6 +818,14 @@ export default function NeuroRouteDashboard() {
                   max={1}
                   step={0.05}
                   value={budget}
+                  aria-label="Budget versus accuracy preference"
+                  aria-valuetext={`${budget.toFixed(2)}, ${
+                    budget <= 0.25
+                      ? "cost-saver"
+                      : budget >= 0.75
+                        ? "max-accuracy"
+                        : "balanced"
+                  }`}
                   onChange={(e) => setBudget(parseFloat(e.target.value))}
                   className="w-full accent-emerald-400"
                 />
@@ -880,7 +896,11 @@ export default function NeuroRouteDashboard() {
           </form>
 
           {error && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+            <div
+              role="alert"
+              aria-live="polite"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-300"
+            >
               <span>{error}</span>
               <button
                 type="button"
@@ -1100,9 +1120,12 @@ export default function NeuroRouteDashboard() {
 
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
               {/* Model Final Answer */}
-              <div className="rounded-lg border border-zinc-800/80 bg-[#09090B]/90 p-3.5 lg:col-span-2">
+              <div
+                aria-live="polite"
+                className="rounded-lg border border-zinc-800/80 bg-[#09090B]/90 p-3.5 lg:col-span-2"
+              >
                 <div className="mb-1.5 flex items-center justify-between">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
                     {lastUsedSchema ? "Structured JSON Output" : "Final Answer"}
                     {result.execution_mode === "simulated" && (
                       <span className="ml-1.5 font-normal lowercase text-amber-300/90">
@@ -1164,7 +1187,7 @@ export default function NeuroRouteDashboard() {
                   </p>
                 )}
                 <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-zinc-800/80 pt-2.5">
-                  <span className="text-[11px] text-zinc-500">Rate answer:</span>
+                  <span className="text-[11px] text-zinc-400">Rate answer:</span>
                   <button
                     type="button"
                     onClick={() => void handleFeedback(true)}
@@ -1204,7 +1227,7 @@ export default function NeuroRouteDashboard() {
 
               {/* Evidence Output (RAG Citations + AST Sandbox + Verifier) */}
               <div className="space-y-2.5 rounded-lg border border-zinc-800/80 bg-[#09090B]/90 p-3.5 text-xs">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
                   Evidence &amp; Verification
                 </div>
 
@@ -1370,7 +1393,7 @@ export default function NeuroRouteDashboard() {
                 {result.rag_sources.length === 0 &&
                   result.tool_outputs.length === 0 &&
                   !result.verifier_verdict && (
-                    <p className="text-[11px] text-zinc-500">
+                    <p className="text-[11px] text-zinc-400">
                       Direct model inference — no external RAG or sandbox tools required.
                     </p>
                   )}
@@ -1426,12 +1449,12 @@ export default function NeuroRouteDashboard() {
                 className="flex items-center justify-between rounded-lg border border-zinc-800 bg-[#09090B] px-3 py-2 text-xs"
               >
                 <div className="flex min-w-0 items-center gap-2">
-                  <FileText className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                  <FileText className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
                   <span className="truncate font-mono text-zinc-200">
                     {doc.filename}
                   </span>
                 </div>
-                <span className="ml-2 shrink-0 font-mono text-[10px] text-zinc-500">
+                <span className="ml-2 shrink-0 font-mono text-[10px] text-zinc-400">
                   {doc.chunk_count}c · {doc.char_count}ch
                 </span>
               </div>

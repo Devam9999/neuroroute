@@ -179,6 +179,13 @@ export function PathwayGraph({
     } else {
       setSelectedStageId("pathway");
     }
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (prefersReducedMotion) {
+      setPlaybackIdx(visibleStages.length - 1);
+      return;
+    }
     setPlaybackIdx(0);
     let step = 0;
     const maxStep = visibleStages.length - 1;
@@ -206,7 +213,7 @@ export function PathwayGraph({
           </h2>
           {loading && (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-500/30 bg-sky-500/10 px-2.5 py-0.5 font-mono text-[11px] text-sky-300">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-sky-400" />
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-sky-400 motion-reduce:animate-none" />
               routing…
             </span>
           )}
@@ -331,7 +338,7 @@ export function PathwayGraph({
                       y2="6"
                       stroke={active ? accent.stroke : "#27272a"}
                       strokeWidth="1.5"
-                      className={active ? "animate-dash-flow" : ""}
+                      className={active ? "animate-dash-flow motion-reduce:animate-none" : ""}
                     />
                     {active && (
                       <circle cx="18" cy="6" r="2.2" fill={accent.stroke} />
@@ -350,7 +357,7 @@ export function PathwayGraph({
           <span className="text-xs font-medium text-zinc-200">
             Inspector · <span className="text-zinc-400">{activeStage.label}</span>
           </span>
-          <div className="flex items-center gap-2 text-[11px] text-zinc-500">
+          <div className="flex items-center gap-2 text-[11px] text-zinc-400">
             {result?.confidence_method && (
               <span className="rounded border border-zinc-800 bg-[#111113] px-2 py-0.5 font-mono text-zinc-300">
                 conf_method: {result.confidence_method}
@@ -361,11 +368,11 @@ export function PathwayGraph({
         </div>
 
         {!result ? (
-          <p className="mt-2.5 text-xs text-zinc-500">
+          <p className="mt-2.5 text-xs text-zinc-400">
             Run an inference query or choose a preset to watch node-by-node execution.
           </p>
         ) : matchedSteps.length === 0 ? (
-          <p className="mt-2.5 text-xs text-zinc-500">
+          <p className="mt-2.5 text-xs text-zinc-400">
             Skipped for{" "}
             <span className="font-mono text-zinc-300">
               {result.cache_hit ? "cache_hit" : result.route}
@@ -403,9 +410,9 @@ export function PathwayGraph({
                 </div>
                 <div className="flex shrink-0 items-center gap-3 font-mono text-[11px] text-zinc-300 tabular-nums">
                   <span>{step.latency_ms.toFixed(1)} ms</span>
-                  <span className="text-zinc-500">·</span>
+                  <span className="text-zinc-400">·</span>
                   <span>{step.tokens_used} tok</span>
-                  <span className="text-zinc-500">·</span>
+                  <span className="text-zinc-400">·</span>
                   <span>${step.cost_usd.toFixed(6)}</span>
                 </div>
               </div>
