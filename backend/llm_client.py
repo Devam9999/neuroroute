@@ -53,6 +53,13 @@ class LLMClient:
         """Execute inference via Gemini API or fall back to deterministic simulation."""
         spec = MODEL_SPECS[tier]
 
+        if not force_simulation and settings.gemini_configured and genai is not None:
+            if self._client is None:
+                try:
+                    self._client = genai.Client(api_key=settings.gemini_api_key)
+                except Exception:
+                    self._client = None
+
         if not force_simulation and self._client is not None and settings.gemini_configured:
             start = time.perf_counter()
             try:

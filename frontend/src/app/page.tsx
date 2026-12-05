@@ -14,6 +14,7 @@ import { TelemetryCharts } from "@/components/TelemetryCharts";
 import {
   fetchHealth,
   fetchTelemetry,
+  resetPolicy,
   runBenchmark,
   runInference,
 } from "@/lib/api";
@@ -55,6 +56,7 @@ export default function NeuroRouteDashboard() {
   const [budget, setBudget] = useState<number>(0.5);
   const [inferLoading, setInferLoading] = useState(false);
   const [benchLoading, setBenchLoading] = useState(false);
+  const [resettingPolicy, setResettingPolicy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<InferResponse | null>(null);
   const [telemetry, setTelemetry] = useState<TelemetryResponse | null>(null);
@@ -107,6 +109,20 @@ export default function NeuroRouteDashboard() {
       setError(err instanceof Error ? err.message : "Benchmark failed");
     } finally {
       setBenchLoading(false);
+    }
+  };
+
+  const handleResetPolicy = async () => {
+    setResettingPolicy(true);
+    setError(null);
+    try {
+      await resetPolicy();
+      const updatedTel = await fetchTelemetry();
+      setTelemetry(updatedTel);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Policy reset failed");
+    } finally {
+      setResettingPolicy(false);
     }
   };
 
@@ -237,6 +253,11 @@ export default function NeuroRouteDashboard() {
               <span className="rounded-full bg-slate-800 px-2.5 py-0.5 font-mono text-xs text-slate-300">
                 mode: {result.execution_mode}
               </span>
+              {result.cache_hit && (
+                <span className="rounded-full bg-cyan-500/20 px-2.5 py-0.5 font-mono text-xs font-semibold text-cyan-300">
+                  cache_hit: true
+                </span>
+              )}
             </div>
 
             <div className="flex flex-wrap gap-2 font-mono text-xs">
@@ -313,7 +334,12 @@ export default function NeuroRouteDashboard() {
       )}
 
       {/* Telemetry & Benchmark Charts */}
-      <TelemetryCharts telemetry={telemetry} benchmark={benchmark} />
+      <TelemetryCharts
+        telemetry={telemetry}
+        benchmark={benchmark}
+        onResetPolicy={handleResetPolicy}
+        resettingPolicy={resettingPolicy}
+      />
     </main>
   );
 }

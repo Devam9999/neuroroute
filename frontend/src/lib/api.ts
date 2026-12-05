@@ -3,6 +3,7 @@ import type {
   HealthResponse,
   InferRequest,
   InferResponse,
+  PolicyResetResponse,
   TelemetryResponse,
 } from "@/types/neuroroute";
 
@@ -43,5 +44,11 @@ export function runBenchmark(): Promise<BenchmarkResponse> {
   return apiFetch<BenchmarkResponse>("/api/benchmark", {
     method: "POST",
     body: JSON.stringify({}),
+  });
+}
+
+export function resetPolicy(): Promise<PolicyResetResponse> {
+  return apiFetch<PolicyResetResponse>("/api/policy/reset", {
+    method: "POST",
   });
 }

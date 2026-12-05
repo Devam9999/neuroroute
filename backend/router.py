@@ -2,9 +2,17 @@
 
 from __future__ import annotations
 
+import re
+
 from config import settings
+from database import get_cached_payload, set_cached_payload
 from estimator import estimate_complexity
 from llm_client import llm_client
+from policy import (
+    classify_query_category,
+    get_category_policy,
+    record_policy_outcome,
+)
 from pricing import (
     FIXED_HEAVY_BASELINE_COMPLETION_TOKENS,
     FIXED_HEAVY_BASELINE_LATENCY_MS,
@@ -50,12 +58,77 @@ def _has_ambiguity_signal(query: str) -> bool:
     return any(marker in lower for marker in _AMBIGUITY_MARKERS)
 
 
-def run_inference(request: InferRequest, simulate_delay: bool = True) -> InferResponse:
+def _cache_key(query: str, budget_preference: float, force_simulation: bool) -> str:
+    normalized = re.sub(r"\s+", " ", query.strip().lower())
+    return f"{normalized}|{round(budget_preference, 2):.2f}|{int(force_simulation)}"
+
+
+def run_inference(
+    request: InferRequest,
+    simulate_delay: bool = True,
+    use_cache: bool = True,
+    learn_policy: bool = True,
+) -> InferResponse:
     """
     Execute the full SNH-AI-02 pipeline:
-      Input -> Complexity Estimator -> Model/Tool Graph Generation -> Execution
-      -> Confidence Check -> Escalation/Termination
+      Cache Check -> Input -> Complexity Estimator -> Policy Promotion ->
+      Model/Tool Graph Generation -> Execution -> Confidence Check ->
+      Escalation/Termination -> Policy Update & Cache Store
     """
+    cache_key = _cache_key(
+        request.query, request.budget_preference, request.force_simulation
+    )
+    if use_cache:
+        cached = get_cached_payload(cache_key)
+        if cached is not None:
+            fixed_latency = FIXED_HEAVY_BASELINE_LATENCY_MS
+            fixed_cost = fixed_heavy_baseline_cost_usd()
+            cache_latency = 2.4
+            lat_saved = round(fixed_latency - cache_latency, 2)
+            lat_saved_pct = round((lat_saved / fixed_latency) * 100.0, 2)
+            cached_step = StepTrace(
+                step_id="cache_hit",
+                name="Normalized Query Cache",
+                node_type="cache",
+                tier=cached["route"],
+                status="completed",
+                latency_ms=cache_latency,
+                tokens_used=0,
+                cost_usd=0.0,
+                timestamp_ms=cache_latency,
+                detail=f"Cache hit for normalized query (route={cached['route']}, 0 tokens, $0.00)",
+            )
+            return InferResponse(
+                query=request.query,
+                execution_mode=cached["execution_mode"],
+                fallback_reason=cached.get("fallback_reason"),
+                answer=cached["answer"],
+                route=cached["route"],
+                initial_route=cached["initial_route"],
+                complexity=ComplexitySummary(**cached["complexity"]),
+                confidence=float(cached["confidence"]),
+                escalated=False,
+                escalation_reason=None,
+                total_latency_ms=cache_latency,
+                total_cost_usd=0.0,
+                tokens_used=0,
+                prompt_tokens=0,
+                completion_tokens=0,
+                steps=[cached_step],
+                rag_sources=[RagSource(**s) for s in cached.get("rag_sources", [])],
+                tool_outputs=[ToolOutput(**t) for t in cached.get("tool_outputs", [])],
+                verifier_verdict=cached.get("verifier_verdict"),
+                cache_hit=True,
+                policy_category=cached.get("policy_category"),
+                baseline_comparison=BaselineComparison(
+                    fixed_heavy_latency_ms=fixed_latency,
+                    fixed_heavy_cost_usd=fixed_cost,
+                    latency_saved_ms=lat_saved,
+                    latency_saved_pct=lat_saved_pct,
+                    cost_saved_usd=fixed_cost,
+                    cost_saved_pct=100.0,
+                ),
+            )
     steps: list[StepTrace] = []
     cumulative_ms = 0.0
     total_prompt_tokens = 0
@@ -116,15 +189,36 @@ def run_inference(request: InferRequest, simulate_delay: bool = True) -> InferRe
         detail=complexity.reasoning,
     )
 
-    # 3. Model/Tool Graph Generation
+    # 3. Online Policy Check & Model/Tool Graph Generation
+    policy_category = classify_query_category(
+        request.query, initial_route, complexity.signals
+    )
+    learned_policy = get_category_policy(policy_category)
     current_route: RoutePath = initial_route
+    graph_detail = f"Constructed dynamic execution DAG for '{current_route}' pathway"
+
+    if (
+        learned_policy.dynamic_threshold < settings.confidence_threshold
+        and current_route != "high_risk"
+    ):
+        promoted_route: RoutePath = (
+            "high_risk"
+            if policy_category == "ambiguous" or learned_policy.dynamic_threshold <= 0.55
+            else _NEXT_ROUTE[current_route]
+        )
+        graph_detail = (
+            f"Policy learner promoted {current_route} -> {promoted_route} "
+            f"(category={policy_category}, threshold={learned_policy.dynamic_threshold:.2f})"
+        )
+        current_route = promoted_route
+
     add_step(
         step_id="graph_gen",
         name="Model/Tool Graph Generation",
         node_type="planner",
         tier=current_route,
         latency_ms=3.5,
-        detail=f"Constructed dynamic execution DAG for '{current_route}' pathway",
+        detail=graph_detail,
     )
 
     # 4. Execution + Confidence Check + Automatic Escalation Loop (max 2 hops)
@@ -380,7 +474,7 @@ def run_inference(request: InferRequest, simulate_delay: bool = True) -> InferRe
     cost_saved_usd = round(fixed_cost - total_cost_usd, 8)
     cost_saved_pct = round((cost_saved_usd / fixed_cost) * 100.0, 2) if fixed_cost else 0.0
 
-    return InferResponse(
+    response = InferResponse(
         query=request.query,
         execution_mode=execution_mode,  # type: ignore[arg-type]
         fallback_reason=fallback_reason,
@@ -400,6 +494,8 @@ def run_inference(request: InferRequest, simulate_delay: bool = True) -> InferRe
         rag_sources=rag_sources,
         tool_outputs=tool_outputs,
         verifier_verdict=verifier_verdict,
+        cache_hit=False,
+        policy_category=policy_category,
         baseline_comparison=BaselineComparison(
             fixed_heavy_latency_ms=fixed_latency,
             fixed_heavy_cost_usd=fixed_cost,
@@ -409,3 +505,10 @@ def run_inference(request: InferRequest, simulate_delay: bool = True) -> InferRe
             cost_saved_pct=cost_saved_pct,
         ),
     )
+
+    if learn_policy:
+        record_policy_outcome(policy_category, escalated)
+    if use_cache:
+        set_cached_payload(cache_key, response)
+
+    return response

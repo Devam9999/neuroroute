@@ -77,6 +77,8 @@ export interface InferResponse {
   rag_sources: RagSource[];
   tool_outputs: ToolOutput[];
   verifier_verdict: string | null;
+  cache_hit?: boolean;
+  policy_category?: string | null;
   baseline_comparison: BaselineComparison;
   created_at: string;
 }
@@ -102,12 +104,28 @@ export interface TraceRecord {
   total_latency_ms: number;
   total_cost_usd: number;
   tokens_used: number;
+  cache_hit?: boolean;
   steps: StepTrace[];
   baseline_comparison: BaselineComparison;
 }
 
+export interface PolicyCategoryStats {
+  category: "simple" | "rag_policy" | "math_logic" | "ambiguous";
+  total_runs: number;
+  escalations: number;
+  escalation_rate: number;
+  dynamic_threshold: number;
+  updated_at: string;
+}
+
+export interface PolicyResetResponse {
+  status: "ok";
+  policies: PolicyCategoryStats[];
+}
+
 export interface TelemetryResponse {
   total_requests: number;
+  cache_hits?: number;
   avg_latency_ms: number;
   total_cost_usd: number;
   baseline_cost_usd: number;
@@ -115,6 +133,7 @@ export interface TelemetryResponse {
   latency_saved_pct: number;
   escalation_rate: number;
   route_breakdown: Record<string, number>;
+  learned_policies?: PolicyCategoryStats[];
   recent_traces: TraceRecord[];
 }
 
@@ -133,12 +152,15 @@ export interface BenchmarkQueryResult {
   fixed_heavy_cost_usd: number;
   cost_saved_pct: number;
   tokens_used: number;
+  passed?: boolean;
+  check_detail?: string;
 }
 
 export interface BenchmarkResponse {
   run_id: string;
   execution_mode: ExecutionMode;
   total_queries: number;
+  accuracy_pct?: number;
   neuroroute_avg_latency_ms: number;
   fixed_avg_latency_ms: number;
   latency_saved_pct: number;

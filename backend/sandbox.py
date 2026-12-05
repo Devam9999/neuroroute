@@ -42,8 +42,9 @@ _PERCENT_OF_RE = re.compile(
     r"(\d+(?:\.\d+)?)\s*%\s*of\s*(\d+(?:\.\d+)?)", re.IGNORECASE
 )
 _PERCENT_LITERAL_RE = re.compile(r"(\d+(?:\.\d+)?)\s*%")
+_TERM_RE = r"(?:(?:sum|mean|median|stdev|sqrt|round|min|max|abs|pow)\s*\([^)]+\)|[\d\.\(\)]+)"
 _MATH_EXPR_RE = re.compile(
-    r"((?:sum|mean|median|stdev|sqrt|round|min|max)\s*\([^)]+\)|[\d\.\(\)]+(?:\s*[\+\-\*\/\^]\s*[\d\.\(\)]+)+)"
+    rf"({_TERM_RE}(?:\s*(?:\*\*|[\+\-\*\/\^])\s*{_TERM_RE})+|(?:sum|mean|median|stdev|sqrt|round|min|max|abs|pow)\s*\([^)]+\))"
 )
 
 

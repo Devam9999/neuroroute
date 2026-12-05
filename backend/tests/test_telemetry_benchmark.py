@@ -86,7 +86,9 @@ def test_benchmark_endpoint(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     assert resp.status_code == 200
     body = resp.json()
     assert body["total_queries"] == 15
+    assert body["accuracy_pct"] == 100.0
     assert len(body["results"]) == 15
+    assert all(item["passed"] for item in body["results"])
     assert body["neuroroute_avg_latency_ms"] < body["fixed_avg_latency_ms"]
     assert body["neuroroute_total_cost_usd"] < body["fixed_total_cost_usd"]
     assert body["latency_saved_pct"] > 0
@@ -96,3 +98,80 @@ def test_benchmark_endpoint(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     categories = {item["category"] for item in body["results"]}
     assert categories == {"easy", "rag", "high_risk", "escalation"}
     assert sum(body["route_breakdown"].values()) == 15
+
+
+def test_query_cache_and_policy_learner(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    test_db = tmp_path / "policy_cache_test.db"
+    monkeypatch.setattr(database, "settings", replace(settings, db_path=test_db))
+
+    with TestClient(app) as client:
+        # 1. Normalized query cache hit on repeat query with extra whitespace/casing
+        r1 = client.post(
+            "/api/infer",
+            json={
+                "query": "What is the capital of France?",
+                "budget_preference": 0.5,
+                "force_simulation": True,
+            },
+        )
+        assert r1.status_code == 200
+        assert r1.json()["cache_hit"] is False
+
+        r2 = client.post(
+            "/api/infer",
+            json={
+                "query": "  what   is the CAPITAL of france? ",
+                "budget_preference": 0.5,
+                "force_simulation": True,
+            },
+        )
+        assert r2.status_code == 200
+        d2 = r2.json()
+        assert d2["cache_hit"] is True
+        assert d2["total_cost_usd"] == 0.0
+        assert d2["tokens_used"] == 0
+
+        # 2. Policy learner adapts after 3 ambiguous escalations (>25% rate)
+        for idx in range(3):
+            esc = client.post(
+                "/api/infer",
+                json={
+                    "query": f"Maybe this edge case {idx} is unclear and ambiguous?",
+                    "budget_preference": 0.0,
+                    "force_simulation": True,
+                },
+            )
+            assert esc.status_code == 200
+            assert esc.json()["escalated"] is True
+
+        # 4th ambiguous query should now promote directly without wasting an escalation hop
+        promoted = client.post(
+            "/api/infer",
+            json={
+                "query": "Maybe this 4th edge case is also unclear?",
+                "budget_preference": 0.0,
+                "force_simulation": True,
+            },
+        )
+        assert promoted.status_code == 200
+        pd = promoted.json()
+        assert pd["route"] == "high_risk"
+        assert pd["escalated"] is False
+
+        tel = client.get("/api/telemetry").json()
+        assert tel["cache_hits"] == 1
+        amb_policy = next(
+            p for p in tel["learned_policies"] if p["category"] == "ambiguous"
+        )
+        assert amb_policy["dynamic_threshold"] < 0.75
+
+        # 3. Reset policy restores 0.75 threshold
+        reset_resp = client.post("/api/policy/reset")
+        assert reset_resp.status_code == 200
+        reset_amb = next(
+            p for p in reset_resp.json()["policies"] if p["category"] == "ambiguous"
+        )
+        assert reset_amb["dynamic_threshold"] == 0.75
+        assert reset_amb["total_runs"] == 0

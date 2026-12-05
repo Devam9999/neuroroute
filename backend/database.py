@@ -13,6 +13,7 @@ from schemas import (
     BaselineComparison,
     BenchmarkResponse,
     InferResponse,
+    PolicyCategoryStats,
     StepTrace,
     TelemetryResponse,
     TraceRecord,
@@ -62,8 +63,37 @@ def init_db(db_path: Path | None = None) -> None:
                 total_latency_ms REAL NOT NULL,
                 total_cost_usd REAL NOT NULL,
                 tokens_used INTEGER NOT NULL,
+                cache_hit INTEGER NOT NULL DEFAULT 0,
                 steps_json TEXT NOT NULL,
                 baseline_json TEXT NOT NULL
+            )
+            """
+        )
+        trace_cols = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(traces)").fetchall()
+        }
+        if "cache_hit" not in trace_cols:
+            conn.execute(
+                "ALTER TABLE traces ADD COLUMN cache_hit INTEGER NOT NULL DEFAULT 0"
+            )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS policy_stats (
+                category TEXT PRIMARY KEY,
+                total_runs INTEGER NOT NULL,
+                escalations INTEGER NOT NULL,
+                dynamic_threshold REAL NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS query_cache (
+                cache_key TEXT PRIMARY KEY,
+                payload_json TEXT NOT NULL,
+                created_at TEXT NOT NULL
             )
             """
         )
@@ -115,10 +145,11 @@ def save_trace(response: InferResponse, db_path: Path | None = None) -> None:
                 total_latency_ms,
                 total_cost_usd,
                 tokens_used,
+                cache_hit,
                 steps_json,
                 baseline_json
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 response.trace_id,
@@ -131,9 +162,38 @@ def save_trace(response: InferResponse, db_path: Path | None = None) -> None:
                 response.total_latency_ms,
                 response.total_cost_usd,
                 response.tokens_used,
+                1 if response.cache_hit else 0,
                 steps_json,
                 baseline_json,
             ),
+        )
+
+
+def get_cached_payload(
+    cache_key: str, db_path: Path | None = None
+) -> dict | None:
+    """Return cached InferResponse payload dict for a normalized query key, if present."""
+    with db_session(db_path) as conn:
+        row = conn.execute(
+            "SELECT payload_json FROM query_cache WHERE cache_key = ?",
+            (cache_key,),
+        ).fetchone()
+    if row is None:
+        return None
+    return json.loads(row["payload_json"])
+
+
+def set_cached_payload(
+    cache_key: str, response: InferResponse, db_path: Path | None = None
+) -> None:
+    """Store a completed InferResponse payload in the SQLite query cache."""
+    with db_session(db_path) as conn:
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO query_cache (cache_key, payload_json, created_at)
+            VALUES (?, ?, ?)
+            """,
+            (cache_key, response.model_dump_json(), response.created_at),
         )
 
 
@@ -141,7 +201,10 @@ def get_telemetry(
     db_path: Path | None = None, recent_limit: int = 25
 ) -> TelemetryResponse:
     """Compute aggregate KPIs across all persisted traces and return recent traces."""
+    from policy import get_all_policies
+
     route_breakdown: dict[str, int] = {"fast": 0, "moderate": 0, "high_risk": 0}
+    learned_policies = get_all_policies(db_path)
 
     with db_session(db_path) as conn:
         rows = conn.execute(
@@ -157,6 +220,7 @@ def get_telemetry(
                 total_latency_ms,
                 total_cost_usd,
                 tokens_used,
+                cache_hit,
                 steps_json,
                 baseline_json
             FROM traces
@@ -168,6 +232,7 @@ def get_telemetry(
     if total_requests == 0:
         return TelemetryResponse(
             total_requests=0,
+            cache_hits=0,
             avg_latency_ms=0.0,
             total_cost_usd=0.0,
             baseline_cost_usd=0.0,
@@ -175,6 +240,7 @@ def get_telemetry(
             latency_saved_pct=0.0,
             escalation_rate=0.0,
             route_breakdown=route_breakdown,
+            learned_policies=learned_policies,
             recent_traces=[],
         )
 
@@ -183,6 +249,7 @@ def get_telemetry(
     baseline_cost_usd = 0.0
     baseline_latency_ms = 0.0
     escalated_count = 0
+    cache_hits = 0
     recent_traces: list[TraceRecord] = []
 
     for idx, row in enumerate(rows):
@@ -196,6 +263,9 @@ def get_telemetry(
 
         if int(row["escalated"]):
             escalated_count += 1
+        is_cache_hit = bool(row["cache_hit"])
+        if is_cache_hit:
+            cache_hits += 1
 
         baseline_data = json.loads(row["baseline_json"])
         baseline_cost_usd += float(baseline_data.get("fixed_heavy_cost_usd", 0.0))
@@ -215,6 +285,7 @@ def get_telemetry(
                     total_latency_ms=lat,
                     total_cost_usd=cost,
                     tokens_used=int(row["tokens_used"]),
+                    cache_hit=is_cache_hit,
                     steps=[StepTrace(**s) for s in steps_data],
                     baseline_comparison=BaselineComparison(**baseline_data),
                 )
@@ -241,6 +312,7 @@ def get_telemetry(
 
     return TelemetryResponse(
         total_requests=total_requests,
+        cache_hits=cache_hits,
         avg_latency_ms=avg_latency_ms,
         total_cost_usd=total_cost_rounded,
         baseline_cost_usd=baseline_cost_rounded,
@@ -248,6 +320,7 @@ def get_telemetry(
         latency_saved_pct=latency_saved_pct,
         escalation_rate=escalation_rate,
         route_breakdown=route_breakdown,
+        learned_policies=learned_policies,
         recent_traces=recent_traces,
     )
 

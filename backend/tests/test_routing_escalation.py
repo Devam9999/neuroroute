@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 import sys
 
 from fastapi.testclient import TestClient
+import pytest
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
+from config import settings
+import database
 from estimator import estimate_complexity
 from main import app
 from rag import rag_retriever
@@ -42,7 +46,11 @@ def test_budget_preference_shifts_route() -> None:
     assert estimate_complexity("What is 2 + 2?", budget_preference=0.5)["pathway"] == "fast"
 
 
-def test_four_routing_scenarios_via_api() -> None:
+def test_four_routing_scenarios_via_api(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    test_db = tmp_path / "routing_test.db"
+    monkeypatch.setattr(database, "settings", replace(settings, db_path=test_db))
     with TestClient(app) as client:
         # 1. Easy query -> fast path
         r1 = client.post(

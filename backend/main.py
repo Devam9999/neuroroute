@@ -16,6 +16,7 @@ from database import (
     save_benchmark_run,
     save_trace,
 )
+from policy import reset_policies
 from router import run_inference
 from schemas import (
     BenchmarkRequest,
@@ -23,6 +24,7 @@ from schemas import (
     HealthResponse,
     InferRequest,
     InferResponse,
+    PolicyResetResponse,
     TelemetryResponse,
 )
 
@@ -80,6 +82,12 @@ def infer(request: InferRequest) -> InferResponse:
 def telemetry() -> TelemetryResponse:
     """Return aggregate KPIs and the 25 most recent persisted inference traces."""
     return get_telemetry()
+
+
+@app.post("/api/policy/reset", response_model=PolicyResetResponse, tags=["policy"])
+def policy_reset() -> PolicyResetResponse:
+    """Reset learned per-category policy thresholds and escalation stats for live demos."""
+    return PolicyResetResponse(policies=reset_policies())
 
 
 @app.post("/api/benchmark", response_model=BenchmarkResponse, tags=["benchmark"])

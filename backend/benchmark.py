@@ -12,6 +12,7 @@ from schemas import (
     BenchmarkResponse,
     ExecutionMode,
     InferRequest,
+    InferResponse,
 )
 
 
@@ -20,56 +21,69 @@ class BenchmarkCase:
     query: str
     category: BenchmarkCategory
     budget_preference: float = 0.5
+    expected_doc: str | None = None
+    expected_number: float | None = None
+    expected_substring: str | None = None
 
 
 BENCHMARK_SUITE: tuple[BenchmarkCase, ...] = (
     # Easy queries (5) -> Fast Path
-    BenchmarkCase("What is the capital of France?", "easy", 0.5),
+    BenchmarkCase(
+        "What is the capital of France?", "easy", 0.5, expected_substring="paris"
+    ),
     BenchmarkCase("Define HTTP 429 status code in one sentence.", "easy", 0.5),
     BenchmarkCase("Convert 100 Celsius to Fahrenheit.", "easy", 0.5),
     BenchmarkCase("What does JSON stand for?", "easy", 0.5),
     BenchmarkCase("List three primary colors.", "easy", 0.5),
-    # RAG / Policy queries (4) -> Moderate Path
+    # RAG / Policy queries (4) -> Moderate Path with expected doc citations
     BenchmarkCase(
         "What is our company refund window and restocking policy?",
         "rag",
         0.5,
+        expected_doc="refund_rules.md",
     ),
     BenchmarkCase(
         "Summarize the PTO annual leave carryover limit from our policy.",
         "rag",
         0.5,
+        expected_doc="leave_policy.md",
     ),
     BenchmarkCase(
         "What are our API rate limits and retry policy guidelines?",
         "rag",
         0.5,
+        expected_doc="api_rate_limits.md",
     ),
     BenchmarkCase(
         "What steps are in the production deployment checklist?",
         "rag",
         0.5,
+        expected_doc="deployment_checklist.md",
     ),
     # Math / High-Risk queries (4) -> High-Risk Path (Tool + Verifier)
     BenchmarkCase(
         "Calculate 15% of 2400 and verify the financial compliance impact.",
         "high_risk",
         0.5,
+        expected_number=360.0,
     ),
     BenchmarkCase(
         "Compute (12500 * 0.18) + 450 and audit the tax liability.",
         "high_risk",
         0.5,
+        expected_number=2700.0,
     ),
     BenchmarkCase(
         "Calculate compound interest on 10000 * (1 + 0.08) ** 5 and verify risk.",
         "high_risk",
         0.5,
+        expected_number=14693.280768,
     ),
     BenchmarkCase(
         "Evaluate sqrt(144) * 25 + 150 and verify the incident SLA budget.",
         "high_risk",
         0.5,
+        expected_number=450.0,
     ),
     # Escalation cases (2) -> Initial Fast Path escalating due to low confidence
     BenchmarkCase(
@@ -85,10 +99,48 @@ BENCHMARK_SUITE: tuple[BenchmarkCase, ...] = (
 )
 
 
+def _evaluate_accuracy(case: BenchmarkCase, res: InferResponse) -> tuple[bool, str]:
+    """Verify expected answer, citation, tool output, or escalation invariants."""
+    if not res.answer.strip():
+        return False, "Empty answer"
+
+    if case.expected_substring and case.expected_substring not in res.answer.lower():
+        return False, f"Missing '{case.expected_substring}'"
+
+    if case.category == "rag":
+        docs = [s.doc_id for s in res.rag_sources]
+        if not docs:
+            return False, "No RAG citations"
+        if case.expected_doc and case.expected_doc not in docs:
+            return False, f"Expected {case.expected_doc}"
+        return True, f"Cited {docs[0]}"
+
+    if case.category == "high_risk":
+        if not res.verifier_verdict:
+            return False, "Missing verifier verdict"
+        if case.expected_number is not None:
+            matched = any(
+                t.success
+                and isinstance(t.result, (int, float))
+                and abs(float(t.result) - case.expected_number) < 1e-3
+                for t in res.tool_outputs
+            )
+            if not matched:
+                return False, f"Expected tool={case.expected_number}"
+        return True, "Tool + verifier passed"
+
+    if case.category == "escalation":
+        if not res.escalated or res.confidence < 0.75:
+            return False, "Escalation gate failed"
+        return True, f"Escalated -> {res.route}"
+
+    return True, f"Route={res.route}"
+
+
 def run_benchmark_suite(
     request: BenchmarkRequest | None = None,
 ) -> BenchmarkResponse:
-    """Execute the 15-query mixed benchmark suite and compute aggregate savings."""
+    """Execute the 15-query mixed benchmark suite and compute aggregate savings + accuracy."""
     req = request or BenchmarkRequest()
     results: list[BenchmarkQueryResult] = []
     route_breakdown: dict[str, int] = {"fast": 0, "moderate": 0, "high_risk": 0}
@@ -98,11 +150,10 @@ def run_benchmark_suite(
     total_neuro_cost = 0.0
     total_fixed_cost = 0.0
     escalated_count = 0
+    passed_count = 0
     execution_mode: ExecutionMode = "simulated"
 
     for case in BENCHMARK_SUITE:
-        # Use case-specific budget_preference for escalation cases if default 0.5 was passed,
-        # otherwise respect explicit caller override if they customized it.
         budget_pref = (
             case.budget_preference
             if req.budget_preference == 0.5
@@ -115,12 +166,18 @@ def run_benchmark_suite(
                 force_simulation=req.force_simulation,
             ),
             simulate_delay=False,
+            use_cache=False,
+            learn_policy=False,
         )
         execution_mode = infer_res.execution_mode
 
         route_breakdown[infer_res.route] = route_breakdown.get(infer_res.route, 0) + 1
         if infer_res.escalated:
             escalated_count += 1
+
+        passed, check_detail = _evaluate_accuracy(case, infer_res)
+        if passed:
+            passed_count += 1
 
         baseline = infer_res.baseline_comparison
         total_neuro_latency += infer_res.total_latency_ms
@@ -144,6 +201,8 @@ def run_benchmark_suite(
                 fixed_heavy_cost_usd=baseline.fixed_heavy_cost_usd,
                 cost_saved_pct=baseline.cost_saved_pct,
                 tokens_used=infer_res.tokens_used,
+                passed=passed,
+                check_detail=check_detail,
             )
         )
 
@@ -167,10 +226,12 @@ def run_benchmark_suite(
         else 0.0
     )
     escalation_rate = round((escalated_count / total_queries) * 100.0, 2)
+    accuracy_pct = round((passed_count / total_queries) * 100.0, 2)
 
     return BenchmarkResponse(
         execution_mode=execution_mode,
         total_queries=total_queries,
+        accuracy_pct=accuracy_pct,
         neuroroute_avg_latency_ms=neuroroute_avg_latency_ms,
         fixed_avg_latency_ms=fixed_avg_latency_ms,
         latency_saved_pct=latency_saved_pct,

@@ -88,6 +88,8 @@ class InferResponse(BaseModel):
     rag_sources: list[RagSource] = Field(default_factory=list)
     tool_outputs: list[ToolOutput] = Field(default_factory=list)
     verifier_verdict: str | None = None
+    cache_hit: bool = False
+    policy_category: str | None = None
     baseline_comparison: BaselineComparison
     created_at: str = Field(
         default_factory=lambda: datetime.now(timezone.utc).isoformat()
@@ -115,12 +117,28 @@ class TraceRecord(BaseModel):
     total_latency_ms: float
     total_cost_usd: float
     tokens_used: int
+    cache_hit: bool = False
     steps: list[StepTrace] = Field(default_factory=list)
     baseline_comparison: BaselineComparison
 
 
+class PolicyCategoryStats(BaseModel):
+    category: Literal["simple", "rag_policy", "math_logic", "ambiguous"]
+    total_runs: int
+    escalations: int
+    escalation_rate: float
+    dynamic_threshold: float
+    updated_at: str
+
+
+class PolicyResetResponse(BaseModel):
+    status: Literal["ok"] = "ok"
+    policies: list[PolicyCategoryStats]
+
+
 class TelemetryResponse(BaseModel):
     total_requests: int
+    cache_hits: int = 0
     avg_latency_ms: float
     total_cost_usd: float
     baseline_cost_usd: float
@@ -128,6 +146,7 @@ class TelemetryResponse(BaseModel):
     latency_saved_pct: float
     escalation_rate: float
     route_breakdown: dict[str, int]
+    learned_policies: list[PolicyCategoryStats] = Field(default_factory=list)
     recent_traces: list[TraceRecord] = Field(default_factory=list)
 
 
@@ -154,12 +173,15 @@ class BenchmarkQueryResult(BaseModel):
     fixed_heavy_cost_usd: float
     cost_saved_pct: float
     tokens_used: int
+    passed: bool = True
+    check_detail: str = ""
 
 
 class BenchmarkResponse(BaseModel):
     run_id: str = Field(default_factory=lambda: str(uuid4()))
     execution_mode: ExecutionMode
     total_queries: int
+    accuracy_pct: float = 100.0
     neuroroute_avg_latency_ms: float
     fixed_avg_latency_ms: float
     latency_saved_pct: float

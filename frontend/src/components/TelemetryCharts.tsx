@@ -5,6 +5,8 @@ import type { BenchmarkResponse, TelemetryResponse } from "@/types/neuroroute";
 interface TelemetryChartsProps {
   telemetry: TelemetryResponse | null;
   benchmark: BenchmarkResponse | null;
+  onResetPolicy?: () => void;
+  resettingPolicy?: boolean;
 }
 
 function ComparisonBar({
@@ -67,6 +69,8 @@ function ComparisonBar({
 export function TelemetryCharts({
   telemetry,
   benchmark,
+  onResetPolicy,
+  resettingPolicy = false,
 }: TelemetryChartsProps) {
   const totalRequests = telemetry?.total_requests ?? 0;
   const routes = telemetry?.route_breakdown ?? {
@@ -159,6 +163,70 @@ export function TelemetryCharts({
         </div>
       )}
 
+      {/* Self-Optimizing Policy & Cache Card */}
+      <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+              Self-Optimizing Policy &amp; Cache
+            </h3>
+            <p className="text-[11px] text-slate-400">
+              Auto-lowers threshold by 0.10 (floor 0.45) when runs ≥ 3 &amp; escalation &gt; 25%
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="rounded bg-cyan-500/15 px-2.5 py-1 font-mono text-cyan-300">
+              cache hits: {telemetry?.cache_hits ?? 0}
+            </span>
+            {benchmark?.accuracy_pct !== undefined && (
+              <span className="rounded bg-emerald-500/15 px-2.5 py-1 font-mono text-emerald-300">
+                benchmark accuracy: {benchmark.accuracy_pct.toFixed(1)}%
+              </span>
+            )}
+            {onResetPolicy && (
+              <button
+                type="button"
+                onClick={onResetPolicy}
+                disabled={resettingPolicy}
+                className="rounded border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-200 transition hover:border-cyan-500/60 hover:bg-slate-700 disabled:opacity-50"
+              >
+                {resettingPolicy ? "Resetting…" : "Reset Learned Policy"}
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {(telemetry?.learned_policies ?? []).map((p) => {
+            const adapted = p.dynamic_threshold < 0.75;
+            return (
+              <div
+                key={p.category}
+                className={`rounded border p-2 text-[11px] ${
+                  adapted
+                    ? "border-amber-500/40 bg-amber-500/10"
+                    : "border-slate-800 bg-slate-900/60"
+                }`}
+              >
+                <div className="flex items-center justify-between font-mono">
+                  <span className="font-semibold text-slate-200">
+                    {p.category}
+                  </span>
+                  <span
+                    className={adapted ? "text-amber-300" : "text-cyan-300"}
+                  >
+                    t={p.dynamic_threshold.toFixed(2)}
+                  </span>
+                </div>
+                <div className="mt-1 text-slate-400">
+                  {p.total_runs} runs · {p.escalations} esc
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
       {/* 15-Query Benchmark Suite Results */}
       {benchmark && (
         <div className="space-y-3 rounded-lg border border-cyan-500/30 bg-slate-950/80 p-3">
@@ -175,6 +243,11 @@ export function TelemetryCharts({
               </p>
             </div>
             <div className="flex gap-2 font-mono text-xs">
+              {benchmark.accuracy_pct !== undefined && (
+                <span className="rounded bg-cyan-500/15 px-2.5 py-1 text-cyan-300">
+                  {benchmark.accuracy_pct.toFixed(1)}% accuracy
+                </span>
+              )}
               <span className="rounded bg-emerald-500/15 px-2.5 py-1 text-emerald-300">
                 -{benchmark.latency_saved_pct.toFixed(1)}% latency
               </span>
