@@ -2,10 +2,15 @@
 
 import { useState } from "react";
 import { RotateCcw } from "lucide-react";
-import type { BenchmarkResponse, TelemetryResponse } from "@/types/neuroroute";
+import type {
+  BenchmarkResponse,
+  PolicyHistoryEntry,
+  TelemetryResponse,
+} from "@/types/neuroroute";
 
 interface TelemetryChartsProps {
   telemetry: TelemetryResponse | null;
+  policyHistory?: PolicyHistoryEntry[];
   benchmark: BenchmarkResponse | null;
   onResetPolicy?: () => void;
   resettingPolicy?: boolean;
@@ -74,8 +79,59 @@ function StackedComparisonBar({
   );
 }
 
+function PolicyStepSparkline({
+  entries,
+  currentThreshold,
+}: {
+  entries: PolicyHistoryEntry[];
+  currentThreshold: number;
+}) {
+  const values = [0.75, ...entries.map((e) => e.threshold)];
+  if (values[values.length - 1] !== currentThreshold) {
+    values.push(currentThreshold);
+  }
+  const w = 100;
+  const h = 22;
+  const minT = 0.45;
+  const maxT = 0.85;
+  const toY = (t: number) =>
+    h - 3 - ((Math.max(minT, Math.min(maxT, t)) - minT) / (maxT - minT)) * (h - 6);
+
+  if (values.length === 1) {
+    const y = toY(values[0]).toFixed(1);
+    return (
+      <svg viewBox={`0 0 ${w} ${h}`} className="mt-2 h-5 w-full" aria-hidden="true">
+        <line x1="0" y1={y} x2={w} y2={y} stroke="#38bdf8" strokeWidth="1.5" />
+      </svg>
+    );
+  }
+
+  const pts: string[] = [];
+  const stepX = w / (values.length - 1);
+  values.forEach((val, idx) => {
+    const x = idx * stepX;
+    const y = toY(val);
+    if (idx > 0) {
+      pts.push(`${x.toFixed(1)},${toY(values[idx - 1]).toFixed(1)}`);
+    }
+    pts.push(`${x.toFixed(1)},${y.toFixed(1)}`);
+  });
+
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} className="mt-2 h-5 w-full" aria-hidden="true">
+      <polyline
+        fill="none"
+        stroke={currentThreshold < 0.75 ? "#fbbf24" : "#38bdf8"}
+        strokeWidth="1.5"
+        points={pts.join(" ")}
+      />
+    </svg>
+  );
+}
+
 export function TelemetryCharts({
   telemetry,
+  policyHistory = [],
   benchmark,
   onResetPolicy,
   resettingPolicy = false,
@@ -187,7 +243,7 @@ export function TelemetryCharts({
               Policy Adaptation Matrix
             </h3>
             <p className="text-[11px] text-zinc-500">
-              Dynamic threshold (0.45–0.75) lowers by 0.10 when runs ≥ 3 &amp; escalation &gt; 25%
+              Two-way EMA threshold (0.45–0.85) over last 20 events (min 5): &gt; 25% lowers 0.05, &lt; 10% raises 0.05
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -216,10 +272,8 @@ export function TelemetryCharts({
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
           {(telemetry?.learned_policies ?? []).map((p) => {
             const adapted = p.dynamic_threshold < 0.75;
-            // Scale 0.45..0.75 -> 20%..100% bar fill
-            const barPct = Math.max(
-              15,
-              Math.min(100, ((p.dynamic_threshold - 0.4) / 0.35) * 100)
+            const catHistory = policyHistory.filter(
+              (h) => h.category === p.category
             );
             return (
               <div
@@ -242,15 +296,11 @@ export function TelemetryCharts({
                     {p.dynamic_threshold.toFixed(2)}
                   </span>
                 </div>
-                <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
-                  <div
-                    className={`h-full rounded-full transition-all ${
-                      adapted ? "bg-amber-400" : "bg-sky-400"
-                    }`}
-                    style={{ width: `${barPct}%` }}
-                  />
-                </div>
-                <div className="mt-2 flex items-center justify-between font-mono text-[10px] tabular-nums text-zinc-400">
+                <PolicyStepSparkline
+                  entries={catHistory}
+                  currentThreshold={p.dynamic_threshold}
+                />
+                <div className="mt-1.5 flex items-center justify-between font-mono text-[10px] tabular-nums text-zinc-400">
                   <span>{p.total_runs} runs</span>
                   <span>
                     {(p.escalation_rate * 100).toFixed(0)}% esc ({p.escalations})

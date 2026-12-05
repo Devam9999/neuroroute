@@ -132,6 +132,18 @@ export interface PolicyResetResponse {
   policies: PolicyCategoryStats[];
 }
 
+export interface PolicyHistoryEntry {
+  id: number;
+  category: "simple" | "rag_policy" | "math_logic" | "ambiguous";
+  threshold: number;
+  reason: string;
+  created_at: string;
+}
+
+export interface PolicyHistoryResponse {
+  history: PolicyHistoryEntry[];
+}
+
 export interface TelemetryResponse {
   total_requests: number;
   cache_hits?: number;

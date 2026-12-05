@@ -90,6 +90,28 @@ def init_db(db_path: Path | None = None) -> None:
         )
         conn.execute(
             """
+            CREATE TABLE IF NOT EXISTS policy_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                category TEXT NOT NULL,
+                escalated INTEGER NOT NULL,
+                correct INTEGER NULL,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS policy_history (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                category TEXT NOT NULL,
+                threshold REAL NOT NULL,
+                reason TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
             CREATE TABLE IF NOT EXISTS query_cache (
                 cache_key TEXT PRIMARY KEY,
                 payload_json TEXT NOT NULL,

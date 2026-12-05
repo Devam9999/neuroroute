@@ -145,6 +145,18 @@ class PolicyResetResponse(BaseModel):
     policies: list[PolicyCategoryStats]
 
 
+class PolicyHistoryEntry(BaseModel):
+    id: int
+    category: Literal["simple", "rag_policy", "math_logic", "ambiguous"]
+    threshold: float
+    reason: str
+    created_at: str
+
+
+class PolicyHistoryResponse(BaseModel):
+    history: list[PolicyHistoryEntry] = Field(default_factory=list)
+
+
 class TelemetryResponse(BaseModel):
     total_requests: int
     cache_hits: int = 0

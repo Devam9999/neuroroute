@@ -17,7 +17,7 @@ from database import (
     save_trace,
 )
 import llm_client as llm_client_mod
-from policy import reset_policies
+from policy import get_policy_history, reset_policies
 from router import run_inference
 from schemas import (
     BenchmarkRequest,
@@ -26,6 +26,7 @@ from schemas import (
     HealthResponse,
     InferRequest,
     InferResponse,
+    PolicyHistoryResponse,
     PolicyResetResponse,
     TelemetryResponse,
 )
@@ -113,6 +114,12 @@ def telemetry() -> TelemetryResponse:
 def policy_reset() -> PolicyResetResponse:
     """Reset learned per-category policy thresholds and escalation stats for live demos."""
     return PolicyResetResponse(policies=reset_policies())
+
+
+@app.get("/api/policy/history", response_model=PolicyHistoryResponse, tags=["policy"])
+def policy_history(category: str | None = None) -> PolicyHistoryResponse:
+    """Return threshold adaptation history entries, optionally filtered by category."""
+    return PolicyHistoryResponse(history=get_policy_history(category=category))
 
 
 @app.post("/api/benchmark", response_model=BenchmarkResponse, tags=["benchmark"])

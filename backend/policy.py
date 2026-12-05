@@ -1,4 +1,4 @@
-"""Online Self-Optimizing Policy Engine backed by SQLite."""
+"""Online Self-Optimizing Policy Engine with two-way windowed EMA adaptation."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from typing import Literal
 
 from config import settings
 from database import db_session
-from schemas import PolicyCategoryStats, RoutePath
+from schemas import PolicyCategoryStats, PolicyHistoryEntry, RoutePath
 
 PolicyCategory = Literal["simple", "rag_policy", "math_logic", "ambiguous"]
 
@@ -102,26 +102,72 @@ def get_all_policies(db_path: Path | None = None) -> list[PolicyCategoryStats]:
     return [by_cat[cat] for cat in CATEGORIES if cat in by_cat]
 
 
+def _compute_ema(values: list[int], alpha: float = 0.2) -> float:
+    ema = float(values[0])
+    for v in values[1:]:
+        ema = alpha * float(v) + (1.0 - alpha) * ema
+    return ema
+
+
 def record_policy_outcome(
     category: PolicyCategory, escalated: bool, db_path: Path | None = None
 ) -> PolicyCategoryStats:
     """
-    Update category run/escalation counters and adapt dynamic_threshold:
-    If total_runs >= 3 and rolling escalation rate > 0.25, lower dynamic_threshold
-    by 0.10 (floored at 0.45) so future queries promote directly without wasting a hop.
+    Record an outcome in policy_events and apply two-way windowed EMA adaptation:
+    Over the last POLICY_WINDOW events (min 5), if EMA > 0.25 lower threshold by 0.05;
+    if EMA < 0.10 raise threshold by 0.05; clamped to [0.45, 0.85].
     """
     ensure_policy_rows(db_path)
     now = datetime.now(timezone.utc).isoformat()
+    esc_int = 1 if escalated else 0
+
     with db_session(db_path) as conn:
+        conn.execute(
+            """
+            INSERT INTO policy_events (category, escalated, correct, created_at)
+            VALUES (?, ?, NULL, ?)
+            """,
+            (category, esc_int, now),
+        )
         row = conn.execute(
             "SELECT * FROM policy_stats WHERE category = ?", (category,)
         ).fetchone()
         total_runs = int(row["total_runs"]) + 1
-        escalations = int(row["escalations"]) + (1 if escalated else 0)
+        escalations = int(row["escalations"]) + esc_int
         threshold = float(row["dynamic_threshold"])
 
-        if total_runs >= 3 and (escalations / total_runs) > 0.25 and escalated:
-            threshold = max(0.45, round(threshold - 0.10, 2))
+        window_rows = conn.execute(
+            """
+            SELECT escalated FROM (
+                SELECT id, escalated FROM policy_events
+                WHERE category = ?
+                ORDER BY id DESC
+                LIMIT ?
+            ) ORDER BY id ASC
+            """,
+            (category, settings.policy_window),
+        ).fetchall()
+
+        if len(window_rows) >= 5:
+            ema_rate = _compute_ema([int(r["escalated"]) for r in window_rows], alpha=0.2)
+            new_threshold = threshold
+            reason = ""
+            if ema_rate > 0.25:
+                new_threshold = max(0.45, round(threshold - 0.05, 2))
+                reason = f"ema_high:{ema_rate:.3f}"
+            elif ema_rate < 0.10:
+                new_threshold = min(0.85, round(threshold + 0.05, 2))
+                reason = f"ema_low:{ema_rate:.3f}"
+
+            if new_threshold != threshold:
+                threshold = new_threshold
+                conn.execute(
+                    """
+                    INSERT INTO policy_history (category, threshold, reason, created_at)
+                    VALUES (?, ?, ?, ?)
+                    """,
+                    (category, threshold, reason, now),
+                )
 
         conn.execute(
             """
@@ -137,12 +183,49 @@ def record_policy_outcome(
     return _row_to_stats(updated)
 
 
+def get_policy_history(
+    category: str | None = None, db_path: Path | None = None
+) -> list[PolicyHistoryEntry]:
+    """Return chronological threshold adaptation history, optionally filtered by category."""
+    with db_session(db_path) as conn:
+        if category:
+            rows = conn.execute(
+                """
+                SELECT id, category, threshold, reason, created_at
+                FROM policy_history
+                WHERE category = ?
+                ORDER BY id ASC
+                """,
+                (category,),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                SELECT id, category, threshold, reason, created_at
+                FROM policy_history
+                ORDER BY id ASC
+                """
+            ).fetchall()
+    return [
+        PolicyHistoryEntry(
+            id=int(r["id"]),
+            category=r["category"],
+            threshold=float(r["threshold"]),
+            reason=r["reason"],
+            created_at=r["created_at"],
+        )
+        for r in rows
+    ]
+
+
 def reset_policies(db_path: Path | None = None) -> list[PolicyCategoryStats]:
-    """Reset all learned category stats and thresholds back to defaults."""
+    """Reset all learned category stats, events, history, and thresholds back to defaults."""
     now = datetime.now(timezone.utc).isoformat()
     default_thresh = settings.confidence_threshold
     ensure_policy_rows(db_path)
     with db_session(db_path) as conn:
+        conn.execute("DELETE FROM policy_events")
+        conn.execute("DELETE FROM policy_history")
         conn.execute(
             """
             UPDATE policy_stats

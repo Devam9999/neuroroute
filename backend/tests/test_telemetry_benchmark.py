@@ -133,8 +133,8 @@ def test_query_cache_and_policy_learner(
         assert d2["total_cost_usd"] == 0.0
         assert d2["tokens_used"] == 0
 
-        # 2. Policy learner adapts after 3 ambiguous escalations (>25% rate)
-        for idx in range(3):
+        # 2. Policy learner adapts after 5 ambiguous escalations (min window size 5, EMA > 0.25)
+        for idx in range(5):
             esc = client.post(
                 "/api/infer",
                 json={
@@ -146,7 +146,7 @@ def test_query_cache_and_policy_learner(
             assert esc.status_code == 200
             assert esc.json()["escalated"] is True
 
-        # 4th ambiguous query should now promote directly without wasting an escalation hop
+        # 6th ambiguous query should now promote directly without wasting an escalation hop
         promoted = client.post(
             "/api/infer",
             json={
@@ -205,3 +205,33 @@ def test_benchmark_stable_after_policy_drift(
         bench = client.post("/api/benchmark", json={"force_simulation": True})
         assert bench.status_code == 200
         assert bench.json()["accuracy_pct"] == 100.0
+
+
+def test_two_way_windowed_policy_adaptation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from policy import get_category_policy, record_policy_outcome
+
+    test_db = tmp_path / "two_way_policy.db"
+    monkeypatch.setattr(database, "settings", replace(settings, db_path=test_db))
+    database.init_db(test_db)
+
+    # 10 escalations -> threshold drops
+    for _ in range(10):
+        record_policy_outcome("ambiguous", escalated=True, db_path=test_db)
+    low_thresh = get_category_policy("ambiguous", db_path=test_db).dynamic_threshold
+    assert 0.45 <= low_thresh < 0.75
+
+    # 20 non-escalations -> threshold rises back toward default
+    for _ in range(20):
+        record_policy_outcome("ambiguous", escalated=False, db_path=test_db)
+    recovered = get_category_policy("ambiguous", db_path=test_db).dynamic_threshold
+    assert low_thresh < recovered <= 0.85
+
+    with TestClient(app) as client:
+        hist_resp = client.get("/api/policy/history?category=ambiguous")
+        assert hist_resp.status_code == 200
+        history = hist_resp.json()["history"]
+        assert len(history) >= 2
+        assert any(h["reason"].startswith("ema_high:") for h in history)
+        assert any(h["reason"].startswith("ema_low:") for h in history)

@@ -17,6 +17,7 @@ import { PathwayGraph } from "@/components/PathwayGraph";
 import { TelemetryCharts } from "@/components/TelemetryCharts";
 import {
   fetchHealth,
+  fetchPolicyHistory,
   fetchTelemetry,
   resetPolicy,
   runBenchmark,
@@ -26,6 +27,7 @@ import type {
   BenchmarkResponse,
   HealthResponse,
   InferResponse,
+  PolicyHistoryEntry,
   RoutePath,
   TelemetryResponse,
 } from "@/types/neuroroute";
@@ -75,15 +77,21 @@ export default function NeuroRouteDashboard() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<InferResponse | null>(null);
   const [telemetry, setTelemetry] = useState<TelemetryResponse | null>(null);
+  const [policyHistory, setPolicyHistory] = useState<PolicyHistoryEntry[]>([]);
   const [benchmark, setBenchmark] = useState<BenchmarkResponse | null>(null);
   const [expandedDocs, setExpandedDocs] = useState<Record<string, boolean>>({});
 
   const loadInitialData = async () => {
     try {
-      const [h, t] = await Promise.all([fetchHealth(), fetchTelemetry()]);
+      const [h, t, ph] = await Promise.all([
+        fetchHealth(),
+        fetchTelemetry(),
+        fetchPolicyHistory(),
+      ]);
       setHealth(h);
       setHealthError(null);
       setTelemetry(t);
+      setPolicyHistory(ph.history);
     } catch (err) {
       setHealthError(
         err instanceof Error ? err.message : "Backend unreachable"
@@ -107,8 +115,12 @@ export default function NeuroRouteDashboard() {
         budget_preference: budget,
       });
       setResult(res);
-      const updatedTel = await fetchTelemetry();
+      const [updatedTel, updatedHist] = await Promise.all([
+        fetchTelemetry(),
+        fetchPolicyHistory(),
+      ]);
       setTelemetry(updatedTel);
+      setPolicyHistory(updatedHist.history);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Inference failed");
     } finally {
@@ -134,8 +146,12 @@ export default function NeuroRouteDashboard() {
     setError(null);
     try {
       await resetPolicy();
-      const updatedTel = await fetchTelemetry();
+      const [updatedTel, updatedHist] = await Promise.all([
+        fetchTelemetry(),
+        fetchPolicyHistory(),
+      ]);
       setTelemetry(updatedTel);
+      setPolicyHistory(updatedHist.history);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Policy reset failed");
     } finally {
@@ -453,6 +469,7 @@ export default function NeuroRouteDashboard() {
         {/* Executive Telemetry & Policy Studio */}
         <TelemetryCharts
           telemetry={telemetry}
+          policyHistory={policyHistory}
           benchmark={benchmark}
           onResetPolicy={handleResetPolicy}
           resettingPolicy={resettingPolicy}
