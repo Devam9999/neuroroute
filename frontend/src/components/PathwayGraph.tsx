@@ -172,6 +172,13 @@ export function PathwayGraph({
       setPlaybackIdx(-1);
       return;
     }
+    if (result.escalated) {
+      setSelectedStageId("escalation_verifier");
+    } else if (result.cache_hit) {
+      setSelectedStageId("input");
+    } else {
+      setSelectedStageId("pathway");
+    }
     setPlaybackIdx(0);
     let step = 0;
     const maxStep = visibleStages.length - 1;
@@ -260,10 +267,11 @@ export function PathwayGraph({
               <button
                 type="button"
                 onClick={() => setSelectedStageId(stage.id)}
-                className={`w-full rounded-lg border p-3 text-left transition-all ${cardClass} ${
+                aria-label={`Inspect ${stage.label} step`}
+                className={`w-full cursor-pointer rounded-lg border p-3 text-left transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 ${cardClass} ${
                   isSelected
                     ? "ring-1 ring-zinc-300/70 shadow-sm"
-                    : "hover:border-zinc-600"
+                    : "hover:border-zinc-500"
                 }`}
               >
                 <div className="flex items-center justify-between">
@@ -272,7 +280,7 @@ export function PathwayGraph({
                     {result && !skipped && stageSteps.length > 0
                       ? `${stageLatency.toFixed(1)}ms`
                       : skipped
-                        ? "skip"
+                        ? "Not needed"
                         : "—"}
                   </span>
                 </div>
