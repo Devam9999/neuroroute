@@ -12,6 +12,8 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
+import { useViewMode } from "@/context/ViewModeContext";
+import { ROUTES, STAGES as EXPLAIN_STAGES } from "@/content/explain";
 import type { InferResponse, RoutePath, StepTrace } from "@/types/neuroroute";
 
 interface PathwayGraphProps {
@@ -156,15 +158,24 @@ export function PathwayGraph({
   streamingSteps = [],
   loading,
 }: PathwayGraphProps) {
+  const { viewMode } = useViewMode();
+  const isSimple = viewMode === "simple";
   const [selectedStageId, setSelectedStageId] = useState<string>("pathway");
-  const showBudgetNode = Boolean(
-    result?.budget_capped ||
-      result?.steps.some((s) => s.node_type === "budget") ||
-      streamingSteps.some((s) => s.node_type === "budget")
+  const showBudgetNode =
+    !isSimple &&
+    Boolean(
+      result?.budget_capped ||
+        result?.steps.some((s) => s.node_type === "budget") ||
+        streamingSteps.some((s) => s.node_type === "budget")
+    );
+  const simpleStages = STAGES.filter((s) =>
+    ["input", "pathway", "escalation_verifier", "output"].includes(s.id)
   );
-  const visibleStages = showBudgetNode
-    ? [...STAGES.slice(0, 5), BUDGET_STAGE, ...STAGES.slice(5)]
-    : STAGES;
+  const visibleStages = isSimple
+    ? simpleStages
+    : showBudgetNode
+      ? [...STAGES.slice(0, 5), BUDGET_STAGE, ...STAGES.slice(5)]
+      : STAGES;
   const [playbackIdx, setPlaybackIdx] = useState<number>(visibleStages.length - 1);
 
   useEffect(() => {
@@ -237,8 +248,9 @@ export function PathwayGraph({
           <div className="flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/15 px-3 py-0.5 text-xs font-medium text-amber-300 tabular-nums">
             <AlertTriangle className="h-3.5 w-3.5" />
             <span>
-              Escalated {result.initial_route} → {result.route} · conf{" "}
-              {result.confidence.toFixed(2)} &lt; 0.75
+              {isSimple
+                ? `Asked ${ROUTES[result.route].plain} for a second opinion`
+                : `Escalated ${result.initial_route} → ${result.route} · conf ${result.confidence.toFixed(2)} < ${(result.active_threshold ?? 0.75).toFixed(2)}`}
             </span>
           </div>
         )}
@@ -307,20 +319,40 @@ export function PathwayGraph({
                   </span>
                 </div>
                 <div className="mt-2 text-xs font-semibold leading-tight tracking-tight">
-                  {stage.label}
+                  {isSimple
+                    ? stage.id === "input"
+                      ? EXPLAIN_STAGES.input.plain
+                      : stage.id === "pathway"
+                        ? EXPLAIN_STAGES.pathway.plain
+                        : stage.id === "escalation_verifier"
+                          ? EXPLAIN_STAGES.escalation.plain
+                          : EXPLAIN_STAGES.output.plain
+                    : stage.label}
                 </div>
                 <div className="mt-0.5 text-[11px] opacity-70">
-                  {stage.id === "input" && result?.cache_hit
-                    ? result.cache_type === "semantic"
-                      ? `SEMANTIC HIT ${(result.cache_similarity ?? 0).toFixed(2)}`
-                      : "CACHE HIT · 0 tokens · $0"
-                    : stage.id === "confidence"
-                      ? (() => {
-                          const activeThreshold = result?.active_threshold ?? 0.75;
-                          const isLearned = Math.abs(activeThreshold - 0.75) > 1e-6;
-                          return `Threshold ≥ ${activeThreshold.toFixed(2)}${isLearned ? " (learned)" : ""}`;
-                        })()
-                      : stage.subtitle}
+                  {isSimple
+                    ? stage.id === "pathway" && result
+                      ? `${ROUTES[result.route].emoji} ${ROUTES[result.route].plain}`
+                      : stage.id === "input" && result?.cache_hit
+                        ? "From memory"
+                        : stage.id === "escalation_verifier"
+                          ? result?.escalated
+                            ? "Second opinion used"
+                            : skipped
+                              ? "Not needed"
+                              : "Reviewed"
+                          : stage.subtitle
+                    : stage.id === "input" && result?.cache_hit
+                      ? result.cache_type === "semantic"
+                        ? `SEMANTIC HIT ${(result.cache_similarity ?? 0).toFixed(2)}`
+                        : "CACHE HIT · 0 tokens · $0"
+                      : stage.id === "confidence"
+                        ? (() => {
+                            const activeThreshold = result?.active_threshold ?? 0.75;
+                            const isLearned = Math.abs(activeThreshold - 0.75) > 1e-6;
+                            return `Threshold ≥ ${activeThreshold.toFixed(2)}${isLearned ? " (learned)" : ""}`;
+                          })()
+                        : stage.subtitle}
                 </div>
               </button>
 
@@ -358,12 +390,16 @@ export function PathwayGraph({
             Inspector · <span className="text-zinc-400">{activeStage.label}</span>
           </span>
           <div className="flex items-center gap-2 text-[11px] text-zinc-400">
-            {result?.confidence_method && (
+            {!isSimple && result?.confidence_method && (
               <span className="rounded border border-zinc-800 bg-[#111113] px-2 py-0.5 font-mono text-zinc-300">
                 conf_method: {result.confidence_method}
               </span>
             )}
-            <span>Select any node to inspect step latency, tokens &amp; cost</span>
+            <span>
+              {isSimple
+                ? "Click any step to see what happened"
+                : "Select any node to inspect step latency, tokens & cost"}
+            </span>
           </div>
         </div>
 
@@ -408,13 +444,15 @@ export function PathwayGraph({
                     {step.detail}
                   </p>
                 </div>
-                <div className="flex shrink-0 items-center gap-3 font-mono text-[11px] text-zinc-300 tabular-nums">
-                  <span>{step.latency_ms.toFixed(1)} ms</span>
-                  <span className="text-zinc-400">·</span>
-                  <span>{step.tokens_used} tok</span>
-                  <span className="text-zinc-400">·</span>
-                  <span>${step.cost_usd.toFixed(6)}</span>
-                </div>
+                {!isSimple && (
+                  <div className="flex shrink-0 items-center gap-3 font-mono text-[11px] text-zinc-300 tabular-nums">
+                    <span>{step.latency_ms.toFixed(1)} ms</span>
+                    <span className="text-zinc-400">·</span>
+                    <span>{step.tokens_used} tok</span>
+                    <span className="text-zinc-400">·</span>
+                    <span>${step.cost_usd.toFixed(6)}</span>
+                  </div>
+                )}
               </div>
             ))}
           </div>

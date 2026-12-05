@@ -29,6 +29,8 @@ import {
 import { HeroSection } from "@/components/HeroSection";
 import { PathwayGraph } from "@/components/PathwayGraph";
 import { TelemetryCharts } from "@/components/TelemetryCharts";
+import { ViewModeProvider, useViewMode } from "@/context/ViewModeContext";
+import { ROUTES } from "@/content/explain";
 import {
   ApiError,
   fetchDocs,
@@ -190,7 +192,17 @@ function routeBadgeClass(route: RoutePath): string {
   return "border-violet-500/35 bg-violet-500/15 text-violet-300";
 }
 
-export default function NeuroRouteDashboard() {
+export default function NeuroRoutePage() {
+  return (
+    <ViewModeProvider>
+      <NeuroRouteDashboard />
+    </ViewModeProvider>
+  );
+}
+
+function NeuroRouteDashboard() {
+  const { viewMode, setViewMode } = useViewMode();
+  const isSimple = viewMode === "simple";
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
   const [query, setQuery] = useState<string>(PRESETS[0].query);
@@ -240,6 +252,7 @@ export default function NeuroRouteDashboard() {
   const [retryAction, setRetryAction] = useState<(() => void) | null>(null);
   const [howItWorksOpen, setHowItWorksOpen] = useState<boolean>(false);
   const [introHidden, setIntroHidden] = useState<boolean>(false);
+  const [heroForceExpanded, setHeroForceExpanded] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [policyError, setPolicyError] = useState<string | null>(null);
   const offlineSinceRef = useRef<number | null>(null);
@@ -589,10 +602,44 @@ export default function NeuroRouteDashboard() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] tabular-nums">
+            <div
+              role="group"
+              aria-label="View mode"
+              className="inline-flex rounded-lg border border-zinc-800 bg-[#111113] p-0.5 font-sans text-xs"
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setViewMode("simple");
+                  setHeroForceExpanded(false);
+                }}
+                aria-pressed={isSimple}
+                className={`rounded-md px-2.5 py-1 font-medium transition ${
+                  isSimple
+                    ? "bg-zinc-200 text-zinc-950"
+                    : "text-zinc-400 hover:text-zinc-200"
+                }`}
+              >
+                <span aria-hidden="true">👋 </span>Simple
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("engineer")}
+                aria-pressed={!isSimple}
+                className={`rounded-md px-2.5 py-1 font-medium transition ${
+                  !isSimple
+                    ? "bg-zinc-200 text-zinc-950"
+                    : "text-zinc-400 hover:text-zinc-200"
+                }`}
+              >
+                <span aria-hidden="true">🛠 </span>Engineer
+              </button>
+            </div>
             <button
               type="button"
               onClick={() => {
                 setIntroHidden(false);
+                setHeroForceExpanded(true);
                 if (typeof window !== "undefined") {
                   window.localStorage.removeItem("neuroroute_intro_hidden");
                 }
@@ -682,15 +729,17 @@ export default function NeuroRouteDashboard() {
 
       <main className="mx-auto max-w-6xl space-y-4 px-4 py-5">
         <HeroSection
-          collapsed={introHidden}
+          collapsed={isSimple ? introHidden : !heroForceExpanded}
           onDismiss={() => {
             setIntroHidden(true);
+            setHeroForceExpanded(false);
             if (typeof window !== "undefined") {
               window.localStorage.setItem("neuroroute_intro_hidden", "1");
             }
           }}
           onExpand={() => {
             setIntroHidden(false);
+            setHeroForceExpanded(true);
             if (typeof window !== "undefined") {
               window.localStorage.removeItem("neuroroute_intro_hidden");
             }
@@ -716,28 +765,30 @@ export default function NeuroRouteDashboard() {
                 {p.label}
               </button>
             ))}
-            <button
-              type="button"
-              onClick={() => setSchemaOpen((prev) => !prev)}
-              className={`ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition ${
-                schemaOpen || schemaText.trim()
-                  ? "border-sky-500/40 bg-sky-500/10 text-sky-300"
-                  : "border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-zinc-500 hover:text-zinc-100"
-              }`}
-            >
-              <Braces className="h-3.5 w-3.5" />
-              JSON schema
-            </button>
+            {!isSimple && (
+              <button
+                type="button"
+                onClick={() => setSchemaOpen((prev) => !prev)}
+                className={`ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition ${
+                  schemaOpen || schemaText.trim()
+                    ? "border-sky-500/40 bg-sky-500/10 text-sky-300"
+                    : "border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-zinc-500 hover:text-zinc-100"
+                }`}
+              >
+                <Braces className="h-3.5 w-3.5" />
+                JSON schema
+              </button>
+            )}
             <button
               type="button"
               onClick={handleNewChat}
-              className="shrink-0 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs font-medium text-zinc-300 transition hover:border-zinc-500 hover:text-zinc-100"
+              className={`${isSimple ? "ml-auto " : ""}shrink-0 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs font-medium text-zinc-300 transition hover:border-zinc-500 hover:text-zinc-100`}
             >
               New chat
             </button>
           </div>
 
-          {schemaOpen && (
+          {!isSimple && schemaOpen && (
             <div className="space-y-2 rounded-lg border border-zinc-800 bg-[#09090B] p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
@@ -877,6 +928,7 @@ export default function NeuroRouteDashboard() {
               </div>
 
               <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+                {!isSimple && (
                 <div className="flex items-center gap-2">
                   <input
                     type="number"
@@ -915,6 +967,7 @@ export default function NeuroRouteDashboard() {
                     ))}
                   </div>
                 </div>
+                )}
                 <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center">
                   <button
                     type="submit"
@@ -1008,6 +1061,28 @@ export default function NeuroRouteDashboard() {
         {result && (
           <section className="rounded-xl border border-zinc-800/90 bg-[#111113] p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              {isSimple ? (
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 font-medium ${routeBadgeClass(
+                      result.route
+                    )}`}
+                  >
+                    <span aria-hidden="true">{ROUTES[result.route].emoji}</span>
+                    {ROUTES[result.route].plain}
+                  </span>
+                  {result.cache_hit && (
+                    <span className="rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 font-medium text-emerald-300">
+                      ♻️ From memory
+                    </span>
+                  )}
+                  {result.escalated && (
+                    <span className="rounded-md border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 font-medium text-amber-300">
+                      Second opinion checked
+                    </span>
+                  )}
+                </div>
+              ) : (
               <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs tabular-nums">
                 <span
                   className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-0.5 font-semibold ${routeBadgeClass(
@@ -1064,7 +1139,9 @@ export default function NeuroRouteDashboard() {
                   </span>
                 )}
               </div>
+              )}
 
+              {!isSimple && (
               <div className="flex flex-wrap gap-1.5 font-mono text-[11px] tabular-nums">
                 <span
                   className={`rounded-md border px-2.5 py-0.5 ${
@@ -1164,6 +1241,7 @@ export default function NeuroRouteDashboard() {
                   )}
                 </button>
               </div>
+              )}
             </div>
 
             {result.execution_mode === "simulated" && (
@@ -1466,7 +1544,8 @@ export default function NeuroRouteDashboard() {
           </section>
         )}
 
-        {/* Knowledge Base Panel & Uploader */}
+        {/* Knowledge Base Panel & Uploader (Engineer View) */}
+        {!isSimple && (
         <section className="space-y-3 rounded-xl border border-zinc-800/90 bg-[#111113] p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -1525,6 +1604,7 @@ export default function NeuroRouteDashboard() {
             ))}
           </div>
         </section>
+        )}
 
         {/* Executive Telemetry & Policy Studio */}
         <TelemetryCharts

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Info, RotateCcw } from "lucide-react";
+import { useViewMode } from "@/context/ViewModeContext";
 import { getAdminKey, setAdminKey } from "@/lib/api";
 import type {
   BenchmarkResponse,
@@ -150,6 +151,8 @@ export function TelemetryCharts({
   onTrainRouter,
   trainingRouter = false,
 }: TelemetryChartsProps) {
+  const { viewMode } = useViewMode();
+  const isSimple = viewMode === "simple";
   const [traceFilter, setTraceFilter] = useState<TraceFilter>("all");
   const [adminKeyInput, setAdminKeyInput] = useState<string>("");
   const [confirmingReset, setConfirmingReset] = useState<boolean>(false);
@@ -277,7 +280,9 @@ export function TelemetryCharts({
         </div>
       )}
 
-      {/* Policy Adaptation Matrix */}
+      {/* Policy Adaptation Matrix & Learned Router (Engineer View) */}
+      {!isSimple && (
+      <>
       <div className="rounded-lg border border-zinc-800/90 bg-[#09090B]/80 p-3.5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -467,6 +472,8 @@ export function TelemetryCharts({
           </table>
         </div>
       </div>
+      </>
+      )}
 
       {/* Benchmark Error Banner (preserves previous benchmark result) */}
       {benchmarkError && (
@@ -687,8 +694,8 @@ export function TelemetryCharts({
         </div>
       )}
 
-      {/* Filterable Recent Traces */}
-      {telemetry && telemetry.recent_traces.length > 0 && (
+      {/* Filterable Recent Traces (Engineer View) */}
+      {!isSimple && telemetry && telemetry.recent_traces.length > 0 && (
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
