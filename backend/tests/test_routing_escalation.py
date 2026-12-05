@@ -248,3 +248,29 @@ def test_realistic_phrasing_rag_and_math_translation(
         assert d_roi["route"] == "high_risk"
         assert d_roi["tool_outputs"][0]["result"] == 30.0
         assert d_roi["tool_outputs"][0]["source"] == "translated"
+
+
+def test_self_consistency_hallucination_check_obscure_query(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    test_db = tmp_path / "hallucination_check.db"
+    monkeypatch.setattr(database, "settings", replace(settings, db_path=test_db))
+
+    with TestClient(app) as client:
+        resp = client.post(
+            "/api/infer",
+            json={
+                "query": "Who was the obscure 19th-century mayor of Zamunda?",
+                "budget_preference": 0.5,
+                "force_simulation": True,
+                "hallucination_check": True,
+            },
+        )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["initial_route"] == "fast"
+    assert body["escalated"] is True
+    consistency_steps = [s for s in body["steps"] if s["node_type"] == "consistency"]
+    assert len(consistency_steps) >= 1
+    assert any(s["status"] == "escalated" for s in consistency_steps)
+    assert any("DISAGREEMENT" in s["detail"] for s in consistency_steps)

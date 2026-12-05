@@ -63,11 +63,12 @@ def _cache_key(
     budget_preference: float,
     force_simulation: bool,
     use_learned_policy: bool = True,
+    hallucination_check: bool = True,
 ) -> str:
     normalized = re.sub(r"\s+", " ", query.strip().lower())
     return (
         f"{normalized}|{round(budget_preference, 2):.2f}"
-        f"|{int(force_simulation)}|{int(use_learned_policy)}"
+        f"|{int(force_simulation)}|{int(use_learned_policy)}|{int(hallucination_check)}"
     )
 
 
@@ -165,6 +166,7 @@ def run_inference(
         request.budget_preference,
         request.force_simulation,
         use_learned_policy,
+        request.hallucination_check,
     )
     if use_cache and use_learned_policy:
         cached = get_cached_payload(cache_key)
@@ -370,6 +372,7 @@ def run_inference(
                 system_instruction="Answer concisely and accurately.",
                 force_simulation=request.force_simulation,
                 simulate_delay=simulate_delay,
+                hallucination_check=request.hallucination_check,
             )
             execution_mode = llm_res.execution_mode
             fallback_reason = llm_res.fallback_reason
@@ -395,6 +398,22 @@ def run_inference(
                 cost_usd=llm_res.cost_usd,
                 detail=f"Model={llm_res.model_id}, confidence={confidence:.2f}",
             )
+            if request.hallucination_check and llm_res.agreement_score is not None:
+                s1, s2 = llm_res.sample_texts or ("", "")
+                disagreed = llm_res.agreement_score < 0.6
+                add_step(
+                    step_id=f"consistency_{hop}",
+                    name="Self-Consistency Check",
+                    node_type="consistency",
+                    tier="fast",
+                    latency_ms=2.0,
+                    status="escalated" if disagreed else "completed",
+                    detail=(
+                        f"agreement={llm_res.agreement_score:.2f} | "
+                        f"S1: {s1} | S2: {s2} | "
+                        f"decision={'DISAGREEMENT -> escalate' if disagreed else 'CONSISTENT'}"
+                    ),
+                )
 
         elif current_route == "moderate":
             chunks = rag_retriever.retrieve(request.query, top_k=2)
@@ -433,6 +452,7 @@ def run_inference(
                 system_instruction="Answer grounded in the retrieved context and cite source filenames.",
                 force_simulation=request.force_simulation,
                 simulate_delay=simulate_delay,
+                hallucination_check=request.hallucination_check,
             )
             execution_mode = llm_res.execution_mode
             fallback_reason = llm_res.fallback_reason
@@ -465,6 +485,22 @@ def run_inference(
                 cost_usd=llm_res.cost_usd,
                 detail=f"Model={llm_res.model_id}, confidence={confidence:.2f}",
             )
+            if request.hallucination_check and llm_res.agreement_score is not None:
+                s1, s2 = llm_res.sample_texts or ("", "")
+                disagreed = llm_res.agreement_score < 0.6
+                add_step(
+                    step_id=f"consistency_{hop}",
+                    name="Self-Consistency Check",
+                    node_type="consistency",
+                    tier="moderate",
+                    latency_ms=2.0,
+                    status="escalated" if disagreed else "completed",
+                    detail=(
+                        f"agreement={llm_res.agreement_score:.2f} | "
+                        f"S1: {s1} | S2: {s2} | "
+                        f"decision={'DISAGREEMENT -> escalate' if disagreed else 'CONSISTENT'}"
+                    ),
+                )
 
         else:  # high_risk
             # Optional RAG enrichment if domain docs match

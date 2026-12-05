@@ -54,6 +54,11 @@ const PRESETS = [
     query: "Maybe it is unclear whether this edge case should escalate?",
     budget: 0.0,
   },
+  {
+    label: "Catch a hallucination",
+    query: "Who was the obscure 19th-century mayor of Zamunda?",
+    budget: 0.5,
+  },
 ] as const;
 
 function routeBadgeClass(route: RoutePath): string {

@@ -6,6 +6,7 @@ export interface InferRequest {
   query: string;
   budget_preference: number;
   force_simulation?: boolean;
+  hallucination_check?: boolean;
 }
 
 export interface StepTrace {

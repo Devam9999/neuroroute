@@ -18,6 +18,7 @@ class InferRequest(BaseModel):
     query: str = Field(..., min_length=1, max_length=4000)
     budget_preference: float = Field(default=0.5, ge=0.0, le=1.0)
     force_simulation: bool = False
+    hallucination_check: bool = True
 
 
 class StepTrace(BaseModel):

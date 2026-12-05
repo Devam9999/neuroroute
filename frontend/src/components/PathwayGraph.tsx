@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Cpu,
   Gauge,
+  GitCompare,
   MessageSquare,
   ShieldCheck,
   Sparkles,
@@ -59,6 +60,19 @@ const STAGES: StageNode[] = [
           s.node_type === "tool"
       ),
     isActive: (res) => !res.cache_hit,
+  },
+  {
+    id: "consistency",
+    label: "Consistency",
+    subtitle: "Hallucination Check",
+    icon: GitCompare,
+    matchSteps: (steps) => steps.filter((s) => s.node_type === "consistency"),
+    isActive: (res) =>
+      !res.cache_hit && res.steps.some((s) => s.node_type === "consistency"),
+    isEscalated: (res) =>
+      res.steps.some(
+        (s) => s.node_type === "consistency" && s.status === "escalated"
+      ),
   },
   {
     id: "confidence",

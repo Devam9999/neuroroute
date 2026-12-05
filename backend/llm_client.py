@@ -69,6 +69,8 @@ class LLMResult:
     execution_mode: ExecutionMode
     fallback_reason: str | None = None
     confidence_method: str = "heuristic"
+    sample_texts: tuple[str, str] | None = None
+    agreement_score: float | None = None
 
 
 @dataclass(frozen=True)
@@ -86,6 +88,8 @@ class VerifierResult:
     execution_mode: ExecutionMode
     fallback_reason: str | None = None
     confidence_method: str = "heuristic"
+    sample_texts: tuple[str, str] | None = None
+    agreement_score: float | None = None
 
 
 class LLMClient:
@@ -117,6 +121,7 @@ class LLMClient:
         system_instruction: str = "",
         force_simulation: bool = False,
         simulate_delay: bool = True,
+        hallucination_check: bool = True,
     ) -> LLMResult:
         """Execute inference via Gemini API or fall back to deterministic simulation."""
         spec = MODEL_SPECS[tier]
@@ -131,7 +136,11 @@ class LLMClient:
         if not force_simulation and self._client is not None and settings.gemini_configured:
             method = settings.confidence_method
             try:
-                if method == "self_consistency" and tier in {"fast", "moderate"}:
+                if (
+                    method == "self_consistency"
+                    and hallucination_check
+                    and tier in {"fast", "moderate"}
+                ):
                     return self._generate_self_consistent(
                         prompt=prompt,
                         tier=tier,
@@ -198,6 +207,7 @@ class LLMClient:
                     tier=tier,
                     fallback_reason=f"Gemini fallback: {type(exc).__name__}",
                     simulate_delay=simulate_delay,
+                    hallucination_check=hallucination_check,
                 )
 
         reason = (
@@ -210,6 +220,7 @@ class LLMClient:
             tier=tier,
             fallback_reason=reason,
             simulate_delay=simulate_delay,
+            hallucination_check=hallucination_check,
         )
 
     def _simulate(
@@ -218,6 +229,7 @@ class LLMClient:
         tier: TierName,
         fallback_reason: str,
         simulate_delay: bool,
+        hallucination_check: bool = True,
     ) -> LLMResult:
         """Deterministic, realistic simulation calibrated to each tier's latency/cost."""
         spec = MODEL_SPECS[tier]
@@ -241,6 +253,19 @@ class LLMClient:
 
         text = self._build_simulated_text(prompt, tier)
         confidence = self._estimate_confidence(prompt, text, tier)
+        sample_texts: tuple[str, str] | None = None
+        agreement_score: float | None = None
+
+        if hallucination_check and tier in {"fast", "moderate"}:
+            if "obscure" in prompt.lower():
+                s1 = text[:55]
+                s2 = "Conflicting unverified claim (1894 vs 1912)"
+                agreement_score = 0.25
+                confidence = round(0.5 + 0.45 * agreement_score, 3)
+                sample_texts = (s1, s2)
+            else:
+                sample_texts = (text[:55], text[:55])
+                agreement_score = 1.0
 
         return LLMResult(
             text=text,
@@ -253,6 +278,8 @@ class LLMClient:
             execution_mode="simulated",
             fallback_reason=fallback_reason,
             confidence_method="heuristic",
+            sample_texts=sample_texts,
+            agreement_score=agreement_score,
         )
 
     def _generate_self_consistent(
@@ -319,6 +346,8 @@ class LLMClient:
             execution_mode="live",
             fallback_reason=None,
             confidence_method="self_consistency",
+            sample_texts=(t1[:55], t2[:55]),
+            agreement_score=round(agreement, 3),
         )
 
     @staticmethod
