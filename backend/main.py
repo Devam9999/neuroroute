@@ -31,6 +31,7 @@ from database import (
     clear_query_cache,
     count_non_cache_traces,
     get_telemetry,
+    get_trace_by_id,
     init_db,
     save_benchmark_run,
     save_trace,
@@ -189,6 +190,15 @@ def infer_stream(
 def telemetry() -> TelemetryResponse:
     """Return aggregate KPIs and the 25 most recent persisted inference traces."""
     return get_telemetry()
+
+
+@app.get("/api/traces/{trace_id}", response_model=InferResponse, tags=["telemetry"])
+def get_trace(trace_id: str) -> InferResponse:
+    """Return the full stored InferResponse for a persisted trace_id."""
+    trace = get_trace_by_id(trace_id)
+    if trace is None:
+        raise HTTPException(status_code=404, detail="Trace not found")
+    return trace
 
 
 @app.post("/api/policy/reset", response_model=PolicyResetResponse, tags=["policy"])

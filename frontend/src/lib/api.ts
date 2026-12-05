@@ -215,6 +215,12 @@ export function fetchDocs(): Promise<DocsListResponse> {
   return apiFetch<DocsListResponse>("/api/docs", { cache: "no-store" });
 }
 
+export function fetchTrace(traceId: string): Promise<InferResponse> {
+  return apiFetch<InferResponse>(`/api/traces/${encodeURIComponent(traceId)}`, {
+    cache: "no-store",
+  });
+}
+
 export async function uploadDoc(file: File): Promise<DocUploadResponse> {
   const form = new FormData();
   form.append("file", file);

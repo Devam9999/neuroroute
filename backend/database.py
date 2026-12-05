@@ -70,7 +70,8 @@ def init_db(db_path: Path | None = None) -> None:
                 cache_hit INTEGER NOT NULL DEFAULT 0,
                 verified INTEGER NOT NULL DEFAULT 1,
                 steps_json TEXT NOT NULL,
-                baseline_json TEXT NOT NULL
+                baseline_json TEXT NOT NULL,
+                payload_json TEXT NULL
             )
             """
         )
@@ -86,6 +87,8 @@ def init_db(db_path: Path | None = None) -> None:
             conn.execute(
                 "ALTER TABLE traces ADD COLUMN verified INTEGER NOT NULL DEFAULT 1"
             )
+        if "payload_json" not in trace_cols:
+            conn.execute("ALTER TABLE traces ADD COLUMN payload_json TEXT NULL")
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS policy_stats (
@@ -239,9 +242,10 @@ def save_trace(response: InferResponse, db_path: Path | None = None) -> None:
                 cache_hit,
                 verified,
                 steps_json,
-                baseline_json
+                baseline_json,
+                payload_json
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 response.trace_id,
@@ -258,8 +262,23 @@ def save_trace(response: InferResponse, db_path: Path | None = None) -> None:
                 1 if response.verified else 0,
                 steps_json,
                 baseline_json,
+                response.model_dump_json(),
             ),
         )
+
+
+def get_trace_by_id(
+    trace_id: str, db_path: Path | None = None
+) -> InferResponse | None:
+    """Return the full InferResponse for a persisted trace_id, or None."""
+    with db_session(db_path) as conn:
+        row = conn.execute(
+            "SELECT payload_json FROM traces WHERE id = ?",
+            (trace_id,),
+        ).fetchone()
+    if row is None or not row["payload_json"]:
+        return None
+    return InferResponse.model_validate_json(row["payload_json"])
 
 
 def count_non_cache_traces(db_path: Path | None = None) -> int:

@@ -570,3 +570,30 @@ def test_rag_doc_upload_reloads_index_and_retrieves(
         if uploaded_path.exists():
             uploaded_path.unlink()
         rag_retriever.reload()
+
+
+def test_trace_lookup_by_id_and_404(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    test_db = tmp_path / "trace_lookup.db"
+    monkeypatch.setattr(database, "settings", replace(settings, db_path=test_db))
+
+    with TestClient(app) as client:
+        inf_resp = client.post(
+            "/api/infer",
+            json={"query": "What is 2 + 2?", "force_simulation": True},
+        )
+        assert inf_resp.status_code == 200
+        created = inf_resp.json()
+
+        get_resp = client.get(f"/api/traces/{created['trace_id']}")
+        assert get_resp.status_code == 200
+        fetched = get_resp.json()
+        assert fetched["trace_id"] == created["trace_id"]
+        assert fetched["query"] == created["query"]
+        assert fetched["answer"] == created["answer"]
+        assert fetched["route"] == created["route"]
+        assert len(fetched["steps"]) == len(created["steps"])
+
+        missing_resp = client.get("/api/traces/nonexistent-trace-id-999")
+        assert missing_resp.status_code == 404

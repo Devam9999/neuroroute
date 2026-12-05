@@ -10,8 +10,10 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
+  Download,
   FileText,
   Play,
+  Share2,
   ShieldAlert,
   Sparkles,
   Terminal,
@@ -28,6 +30,7 @@ import {
   fetchPolicyHistory,
   fetchRouterStatus,
   fetchTelemetry,
+  fetchTrace,
   getOrCreateSessionId,
   resetPolicy,
   resetSessionId,
@@ -132,6 +135,44 @@ function renderHighlightedJson(raw: string): React.ReactNode {
   return parts;
 }
 
+function buildTraceMarkdown(trace: InferResponse): string {
+  const stepLines = trace.steps
+    .map(
+      (s, i) =>
+        `${i + 1}. **${s.name}** (\`${s.node_type}\` / \`${s.tier}\` — ${s.status}) · ${s.latency_ms.toFixed(1)} ms · ${s.tokens_used} tok · $${s.cost_usd.toFixed(6)}${s.detail ? `\n   - ${s.detail}` : ""}`
+    )
+    .join("\n");
+
+  return [
+    `# NeuroRoute Trace Report`,
+    ``,
+    `- **Trace ID:** \`${trace.trace_id}\``,
+    `- **Mode:** \`${trace.execution_mode}\``,
+    `- **Created At:** ${trace.created_at}`,
+    ``,
+    `## Prompt`,
+    trace.query,
+    ``,
+    `## Routing Decision`,
+    `- **Final Route:** \`${trace.route}\` (initial: \`${trace.initial_route}\`)`,
+    `- **Complexity:** ${trace.complexity.complexity_level} (${trace.complexity.complexity_score.toFixed(2)})`,
+    `- **Confidence:** ${trace.confidence.toFixed(2)} (${trace.confidence_method || "heuristic"})`,
+    `- **Escalated:** ${trace.escalated ? `Yes (${trace.escalation_reason || "threshold"})` : "No"}`,
+    ``,
+    `## Metrics`,
+    `- **Total Latency:** ${trace.total_latency_ms.toFixed(1)} ms (${trace.baseline_comparison.latency_saved_pct.toFixed(1)}% vs Fixed Heavy)`,
+    `- **Total Cost:** $${trace.total_cost_usd.toFixed(6)} (${trace.baseline_comparison.cost_saved_pct.toFixed(1)}% saved)`,
+    `- **Tokens:** ${trace.tokens_used} (${trace.prompt_tokens} prompt / ${trace.completion_tokens} completion)`,
+    ``,
+    `## Step-by-Step Execution Trace`,
+    stepLines,
+    ``,
+    `## Final Answer`,
+    trace.answer,
+    ``,
+  ].join("\n");
+}
+
 function routeBadgeClass(route: RoutePath): string {
   if (route === "fast") {
     return "border-emerald-500/35 bg-emerald-500/15 text-emerald-300";
@@ -179,6 +220,8 @@ export default function NeuroRouteDashboard() {
   const [docs, setDocs] = useState<DocInfo[]>([]);
   const [uploadingDoc, setUploadingDoc] = useState<boolean>(false);
   const [docUploadMsg, setDocUploadMsg] = useState<string | null>(null);
+  const [copiedTraceJson, setCopiedTraceJson] = useState<boolean>(false);
+  const [sharedTraceUrl, setSharedTraceUrl] = useState<boolean>(false);
 
   const loadInitialData = async () => {
     try {
@@ -205,6 +248,22 @@ export default function NeuroRouteDashboard() {
   useEffect(() => {
     setSessionId(getOrCreateSessionId());
     void loadInitialData();
+    const traceParam =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("trace")
+        : null;
+    if (traceParam) {
+      void fetchTrace(traceParam)
+        .then((loaded) => {
+          setResult(loaded);
+          setQuery(loaded.query);
+        })
+        .catch((err) => {
+          setError(
+            err instanceof Error ? err.message : "Failed to load shared trace"
+          );
+        });
+    }
   }, []);
 
   const handleInfer = async (e?: React.FormEvent) => {
@@ -743,6 +802,70 @@ export default function NeuroRouteDashboard() {
                       ).toFixed(1)}% slower`}{" "}
                   ({result.total_latency_ms.toFixed(1)} ms)
                 </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(
+                      JSON.stringify(result, null, 2)
+                    );
+                    setCopiedTraceJson(true);
+                    setTimeout(() => setCopiedTraceJson(false), 1800);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-[#09090B] px-2.5 py-0.5 text-zinc-300 transition hover:border-zinc-600 hover:text-zinc-100"
+                >
+                  {copiedTraceJson ? (
+                    <>
+                      <Check className="h-3 w-3 text-emerald-400" />
+                      Copied
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3 w-3" />
+                      Copy JSON
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const md = buildTraceMarkdown(result);
+                    const blob = new Blob([md], {
+                      type: "text/markdown;charset=utf-8",
+                    });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = `neuroroute-trace-${result.trace_id.slice(0, 8)}.md`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-[#09090B] px-2.5 py-0.5 text-zinc-300 transition hover:border-zinc-600 hover:text-zinc-100"
+                >
+                  <Download className="h-3 w-3" />
+                  Download Markdown
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const shareUrl = `${window.location.origin}${window.location.pathname}?trace=${encodeURIComponent(result.trace_id)}`;
+                    void navigator.clipboard?.writeText(shareUrl);
+                    setSharedTraceUrl(true);
+                    setTimeout(() => setSharedTraceUrl(false), 1800);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-[#09090B] px-2.5 py-0.5 text-zinc-300 transition hover:border-zinc-600 hover:text-zinc-100"
+                >
+                  {sharedTraceUrl ? (
+                    <>
+                      <Check className="h-3 w-3 text-emerald-400" />
+                      Link copied
+                    </>
+                  ) : (
+                    <>
+                      <Share2 className="h-3 w-3" />
+                      Share
+                    </>
+                  )}
+                </button>
               </div>
             </div>
 
