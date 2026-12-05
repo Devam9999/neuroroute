@@ -79,6 +79,7 @@ export interface InferResponse {
   verifier_verdict: string | null;
   cache_hit?: boolean;
   policy_category?: string | null;
+  promoted_by_policy?: boolean;
   baseline_comparison: BaselineComparison;
   created_at: string;
 }

@@ -90,6 +90,7 @@ class InferResponse(BaseModel):
     verifier_verdict: str | None = None
     cache_hit: bool = False
     policy_category: str | None = None
+    promoted_by_policy: bool = False
     baseline_comparison: BaselineComparison
     created_at: str = Field(
         default_factory=lambda: datetime.now(timezone.utc).isoformat()

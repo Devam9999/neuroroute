@@ -130,7 +130,7 @@ def _evaluate_accuracy(case: BenchmarkCase, res: InferResponse) -> tuple[bool, s
         return True, "Tool + verifier passed"
 
     if case.category == "escalation":
-        if not res.escalated or res.confidence < 0.75:
+        if not (res.escalated or res.promoted_by_policy) or res.route != "high_risk":
             return False, "Escalation gate failed"
         return True, f"Escalated -> {res.route}"
 
@@ -168,6 +168,7 @@ def run_benchmark_suite(
             simulate_delay=False,
             use_cache=False,
             learn_policy=False,
+            use_learned_policy=False,
         )
         execution_mode = infer_res.execution_mode
 

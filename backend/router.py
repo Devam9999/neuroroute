@@ -58,9 +58,17 @@ def _has_ambiguity_signal(query: str) -> bool:
     return any(marker in lower for marker in _AMBIGUITY_MARKERS)
 
 
-def _cache_key(query: str, budget_preference: float, force_simulation: bool) -> str:
+def _cache_key(
+    query: str,
+    budget_preference: float,
+    force_simulation: bool,
+    use_learned_policy: bool = True,
+) -> str:
     normalized = re.sub(r"\s+", " ", query.strip().lower())
-    return f"{normalized}|{round(budget_preference, 2):.2f}|{int(force_simulation)}"
+    return (
+        f"{normalized}|{round(budget_preference, 2):.2f}"
+        f"|{int(force_simulation)}|{int(use_learned_policy)}"
+    )
 
 
 def run_inference(
@@ -68,6 +76,7 @@ def run_inference(
     simulate_delay: bool = True,
     use_cache: bool = True,
     learn_policy: bool = True,
+    use_learned_policy: bool = True,
 ) -> InferResponse:
     """
     Execute the full SNH-AI-02 pipeline:
@@ -76,9 +85,12 @@ def run_inference(
       Escalation/Termination -> Policy Update & Cache Store
     """
     cache_key = _cache_key(
-        request.query, request.budget_preference, request.force_simulation
+        request.query,
+        request.budget_preference,
+        request.force_simulation,
+        use_learned_policy,
     )
-    if use_cache:
+    if use_cache and use_learned_policy:
         cached = get_cached_payload(cache_key)
         if cached is not None:
             fixed_latency = FIXED_HEAVY_BASELINE_LATENCY_MS
@@ -120,6 +132,7 @@ def run_inference(
                 verifier_verdict=cached.get("verifier_verdict"),
                 cache_hit=True,
                 policy_category=cached.get("policy_category"),
+                promoted_by_policy=bool(cached.get("promoted_by_policy", False)),
                 baseline_comparison=BaselineComparison(
                     fixed_heavy_latency_ms=fixed_latency,
                     fixed_heavy_cost_usd=fixed_cost,
@@ -193,24 +206,29 @@ def run_inference(
     policy_category = classify_query_category(
         request.query, initial_route, complexity.signals
     )
-    learned_policy = get_category_policy(policy_category)
     current_route: RoutePath = initial_route
+    promoted_by_policy = False
     graph_detail = f"Constructed dynamic execution DAG for '{current_route}' pathway"
 
-    if (
-        learned_policy.dynamic_threshold < settings.confidence_threshold
-        and current_route != "high_risk"
-    ):
-        promoted_route: RoutePath = (
-            "high_risk"
-            if policy_category == "ambiguous" or learned_policy.dynamic_threshold <= 0.55
-            else _NEXT_ROUTE[current_route]
-        )
-        graph_detail = (
-            f"Policy learner promoted {current_route} -> {promoted_route} "
-            f"(category={policy_category}, threshold={learned_policy.dynamic_threshold:.2f})"
-        )
-        current_route = promoted_route
+    if use_learned_policy:
+        learned_policy = get_category_policy(policy_category)
+        if (
+            learned_policy.dynamic_threshold < settings.confidence_threshold
+            and current_route != "high_risk"
+        ):
+            promoted_route: RoutePath = (
+                "high_risk"
+                if policy_category == "ambiguous"
+                or learned_policy.dynamic_threshold <= 0.55
+                else _NEXT_ROUTE[current_route]
+            )
+            if promoted_route != current_route:
+                promoted_by_policy = True
+                graph_detail = (
+                    f"Policy learner promoted {current_route} -> {promoted_route} "
+                    f"(category={policy_category}, threshold={learned_policy.dynamic_threshold:.2f})"
+                )
+                current_route = promoted_route
 
     add_step(
         step_id="graph_gen",
@@ -496,6 +514,7 @@ def run_inference(
         verifier_verdict=verifier_verdict,
         cache_hit=False,
         policy_category=policy_category,
+        promoted_by_policy=promoted_by_policy,
         baseline_comparison=BaselineComparison(
             fixed_heavy_latency_ms=fixed_latency,
             fixed_heavy_cost_usd=fixed_cost,

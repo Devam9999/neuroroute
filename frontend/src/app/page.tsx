@@ -304,6 +304,11 @@ export default function NeuroRouteDashboard() {
                     CACHE HIT
                   </span>
                 )}
+                {result.promoted_by_policy && (
+                  <span className="rounded-md border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 font-semibold text-amber-300">
+                    POLICY PROMOTED
+                  </span>
+                )}
               </div>
 
               <div className="flex flex-wrap gap-1.5 font-mono text-[11px] tabular-nums">
@@ -351,16 +356,17 @@ export default function NeuroRouteDashboard() {
                       <BookOpen className="h-3.5 w-3.5" />
                       RAG Sources ({result.rag_sources.length})
                     </div>
-                    {result.rag_sources.map((src) => {
-                      const open = !!expandedDocs[src.doc_id];
+                    {result.rag_sources.map((src, idx) => {
+                      const docKey = `${src.doc_id}-${idx}`;
+                      const open = !!expandedDocs[docKey];
                       return (
                         <div
-                          key={src.doc_id}
+                          key={docKey}
                           className="rounded border border-zinc-800 bg-[#111113]"
                         >
                           <button
                             type="button"
-                            onClick={() => toggleDoc(src.doc_id)}
+                            onClick={() => toggleDoc(docKey)}
                             className="flex w-full items-center justify-between px-2.5 py-1.5 text-left font-mono text-[11px] text-zinc-200 hover:bg-zinc-900"
                           >
                             <span className="flex items-center gap-1.5">

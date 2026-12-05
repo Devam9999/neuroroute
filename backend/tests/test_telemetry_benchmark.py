@@ -159,6 +159,7 @@ def test_query_cache_and_policy_learner(
         pd = promoted.json()
         assert pd["route"] == "high_risk"
         assert pd["escalated"] is False
+        assert pd["promoted_by_policy"] is True
 
         tel = client.get("/api/telemetry").json()
         assert tel["cache_hits"] == 1
@@ -175,3 +176,32 @@ def test_query_cache_and_policy_learner(
         )
         assert reset_amb["dynamic_threshold"] == 0.75
         assert reset_amb["total_runs"] == 0
+
+
+def test_benchmark_stable_after_policy_drift(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    test_db = tmp_path / "policy_drift_benchmark.db"
+    monkeypatch.setattr(database, "settings", replace(settings, db_path=test_db))
+
+    with TestClient(app) as client:
+        for i in range(8):
+            resp = client.post(
+                "/api/infer",
+                json={
+                    "query": f"maybe unclear thing {i}",
+                    "budget_preference": 0.0,
+                    "force_simulation": True,
+                },
+            )
+            assert resp.status_code == 200
+
+        tel = client.get("/api/telemetry").json()
+        amb_policy = next(
+            p for p in tel["learned_policies"] if p["category"] == "ambiguous"
+        )
+        assert amb_policy["dynamic_threshold"] < 0.75
+
+        bench = client.post("/api/benchmark", json={"force_simulation": True})
+        assert bench.status_code == 200
+        assert bench.json()["accuracy_pct"] == 100.0
