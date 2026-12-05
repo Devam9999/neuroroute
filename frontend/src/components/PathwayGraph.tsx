@@ -4,16 +4,21 @@ import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Cpu,
   Gauge,
   GitCompare,
   Lock,
   MessageSquare,
+  Pause,
+  Play,
   ShieldCheck,
   Sparkles,
+  X,
 } from "lucide-react";
 import { useViewMode } from "@/context/ViewModeContext";
-import { ROUTES, STAGES as EXPLAIN_STAGES } from "@/content/explain";
+import { ROUTES, STAGES as EXPLAIN_STAGES, type StageKey } from "@/content/explain";
 import type { InferResponse, RoutePath, StepTrace } from "@/types/neuroroute";
 
 interface PathwayGraphProps {
@@ -153,6 +158,56 @@ const BUDGET_STAGE: StageNode = {
     !!res.budget_capped || res.steps.some((s) => s.node_type === "budget"),
 };
 
+const STAGE_EXPLAIN_KEY: Record<string, StageKey> = {
+  input: "input",
+  estimator: "estimator",
+  pathway: "pathway",
+  consistency: "gate",
+  confidence: "gate",
+  escalation_verifier: "escalation",
+  budget: "gate",
+  output: "output",
+};
+
+function describeStageForQuery(stageId: string, result: InferResponse): string {
+  if (stageId === "input") {
+    return result.cache_hit
+      ? "Matched a previous question in memory — returned immediately at zero cost."
+      : "No cached match found, so the router evaluated this question fresh.";
+  }
+  if (stageId === "estimator") {
+    return `Scored complexity as ${result.complexity.complexity_level} and picked ${ROUTES[result.initial_route].plain}.`;
+  }
+  if (stageId === "pathway") {
+    if (result.cache_hit) return "Skipped because memory already had the answer.";
+    if (result.rag_sources.length > 0) {
+      return `Used ${ROUTES[result.route].plain} and retrieved ${result.rag_sources.length} document(s).`;
+    }
+    if (result.tool_outputs.length > 0) {
+      return `Used ${ROUTES[result.route].plain} with the exact calculator (${result.tool_outputs[0].expression} = ${result.tool_outputs[0].result}).`;
+    }
+    return `Answered via ${ROUTES[result.route].plain}.`;
+  }
+  if (stageId === "confidence" || stageId === "consistency" || stageId === "budget") {
+    const pct = Math.round(result.confidence * 100);
+    const reqPct = Math.round((result.active_threshold ?? 0.75) * 100);
+    return result.escalated
+      ? `Confidence was ${pct}% (below ${reqPct}%), triggering a second opinion.`
+      : `Confidence was ${pct}% (passed the ${reqPct}% bar).`;
+  }
+  if (stageId === "escalation_verifier") {
+    if (result.escalated) {
+      return `Upgraded from ${ROUTES[result.initial_route].plain} to ${ROUTES[result.route].plain} for a reliable answer.`;
+    }
+    if (result.verifier_verdict) {
+      return `Separate checker AI reviewed the answer: ${result.verifier_verdict}.`;
+    }
+    return "Not needed — the first answer was already confident enough.";
+  }
+  const sec = (result.total_latency_ms / 1000).toFixed(2);
+  return `Completed in ${sec}s (${Math.round(result.baseline_comparison.cost_saved_pct)}% cheaper than Heavyweight).`;
+}
+
 export function PathwayGraph({
   result,
   streamingSteps = [],
@@ -177,8 +232,14 @@ export function PathwayGraph({
       ? [...STAGES.slice(0, 5), BUDGET_STAGE, ...STAGES.slice(5)]
       : STAGES;
   const [playbackIdx, setPlaybackIdx] = useState<number>(visibleStages.length - 1);
+  const [walkthroughOpen, setWalkthroughOpen] = useState<boolean>(false);
+  const [walkthroughIdx, setWalkthroughIdx] = useState<number>(0);
+  const [walkthroughPlaying, setWalkthroughPlaying] = useState<boolean>(false);
 
   useEffect(() => {
+    setWalkthroughOpen(false);
+    setWalkthroughPlaying(false);
+    setWalkthroughIdx(0);
     if (!result) {
       setPlaybackIdx(-1);
       return;
@@ -209,6 +270,37 @@ export function PathwayGraph({
     }, 120);
     return () => window.clearInterval(timer);
   }, [result?.trace_id, visibleStages.length]);
+
+  useEffect(() => {
+    if (!walkthroughOpen) return;
+    const stage = visibleStages[walkthroughIdx];
+    if (stage) {
+      setSelectedStageId(stage.id);
+    }
+  }, [walkthroughOpen, walkthroughIdx, visibleStages]);
+
+  useEffect(() => {
+    if (!walkthroughOpen || !walkthroughPlaying) return;
+    const timer = window.setInterval(() => {
+      setWalkthroughIdx((prev) => {
+        if (prev >= visibleStages.length - 1) {
+          setWalkthroughPlaying(false);
+          return prev;
+        }
+        return prev + 1;
+      });
+    }, 1200);
+    return () => window.clearInterval(timer);
+  }, [walkthroughOpen, walkthroughPlaying, visibleStages.length]);
+
+  const startWalkthrough = () => {
+    const reduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    setWalkthroughIdx(0);
+    setWalkthroughOpen(true);
+    setWalkthroughPlaying(!reduced);
+  };
 
   const activeStage =
     visibleStages.find((s) => s.id === selectedStageId) ?? visibleStages[2];
@@ -244,16 +336,28 @@ export function PathwayGraph({
           )}
         </div>
 
-        {result?.escalated && (
-          <div className="flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/15 px-3 py-0.5 text-xs font-medium text-amber-300 tabular-nums">
-            <AlertTriangle className="h-3.5 w-3.5" />
-            <span>
-              {isSimple
-                ? `Asked ${ROUTES[result.route].plain} for a second opinion`
-                : `Escalated ${result.initial_route} → ${result.route} · conf ${result.confidence.toFixed(2)} < ${(result.active_threshold ?? 0.75).toFixed(2)}`}
-            </span>
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {result && !loading && (
+            <button
+              type="button"
+              onClick={startWalkthrough}
+              className="inline-flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs font-medium text-zinc-200 transition hover:border-zinc-500 hover:text-white"
+            >
+              <Play className="h-3 w-3 text-emerald-400" />
+              Walk me through it
+            </button>
+          )}
+          {result?.escalated && (
+            <div className="flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/15 px-3 py-0.5 text-xs font-medium text-amber-300 tabular-nums">
+              <AlertTriangle className="h-3.5 w-3.5" />
+              <span>
+                {isSimple
+                  ? `Asked ${ROUTES[result.route].plain} for a second opinion`
+                  : `Escalated ${result.initial_route} → ${result.route} · conf ${result.confidence.toFixed(2)} < ${(result.active_threshold ?? 0.75).toFixed(2)}`}
+              </span>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* 6/7-node horizontal pipeline with SVG connectors (horizontal scroll strip < md) */}
@@ -270,6 +374,8 @@ export function PathwayGraph({
             ? Boolean(stage.isEscalated && stage.isEscalated(result) && reached)
             : stageSteps.some((s) => s.status === "escalated" || s.status === "capped");
           const stageLatency = stageSteps.reduce((acc, s) => acc + s.latency_ms, 0);
+          const isWalkthroughActive =
+            walkthroughOpen && visibleStages[walkthroughIdx]?.id === stage.id;
           const isSelected = selectedStageId === stage.id;
           const accent = result
             ? tierAccent(result.route, escalated)
@@ -303,19 +409,31 @@ export function PathwayGraph({
                 onClick={() => setSelectedStageId(stage.id)}
                 aria-label={`Inspect ${stage.label} step`}
                 className={`w-full cursor-pointer rounded-lg border p-3 text-left transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 ${cardClass} ${
-                  isSelected
-                    ? "ring-1 ring-zinc-300/70 shadow-sm"
-                    : "hover:border-zinc-500"
+                  isWalkthroughActive
+                    ? "ring-2 ring-emerald-400/90 shadow-md"
+                    : isSelected
+                      ? "ring-1 ring-zinc-300/70 shadow-sm"
+                      : "hover:border-zinc-500"
                 }`}
               >
                 <div className="flex items-center justify-between">
                   <Icon className="h-3.5 w-3.5 shrink-0" />
                   <span className="font-mono text-[11px] tabular-nums opacity-85">
-                    {result && !skipped && stageSteps.length > 0
-                      ? `${stageLatency.toFixed(1)}ms`
-                      : skipped
-                        ? "Not needed"
-                        : "—"}
+                    {isSimple
+                      ? !result
+                        ? "—"
+                        : skipped
+                          ? "Not needed"
+                          : stage.id === "escalation_verifier"
+                            ? result.escalated
+                              ? "Used"
+                              : "Checked"
+                            : "Done"
+                      : result && !skipped && stageSteps.length > 0
+                        ? `${stageLatency.toFixed(1)}ms`
+                        : skipped
+                          ? "Not needed"
+                          : "—"}
                   </span>
                 </div>
                 <div className="mt-2 text-xs font-semibold leading-tight tracking-tight">
@@ -382,6 +500,98 @@ export function PathwayGraph({
           );
         })}
       </div>
+
+      {/* Step-by-Step Story Walkthrough Card */}
+      {walkthroughOpen && result && (() => {
+        const curStage = visibleStages[walkthroughIdx] ?? visibleStages[0];
+        const explainKey = STAGE_EXPLAIN_KEY[curStage.id] ?? "input";
+        const stageCopy = EXPLAIN_STAGES[explainKey];
+        return (
+          <div className="mt-3.5 space-y-2.5 rounded-lg border border-emerald-500/40 bg-emerald-500/[0.06] p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="rounded bg-emerald-500/20 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-300">
+                  Step {walkthroughIdx + 1} of {visibleStages.length}
+                </span>
+                <span className="text-xs font-semibold text-zinc-100">
+                  {stageCopy.plain}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={walkthroughIdx === 0}
+                  onClick={() => {
+                    setWalkthroughPlaying(false);
+                    setWalkthroughIdx((i) => Math.max(0, i - 1));
+                  }}
+                  aria-label="Previous walkthrough step"
+                  className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-200 hover:border-zinc-500 disabled:opacity-40"
+                >
+                  <ChevronLeft className="h-3 w-3" />
+                  Prev
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (
+                      !walkthroughPlaying &&
+                      walkthroughIdx >= visibleStages.length - 1
+                    ) {
+                      setWalkthroughIdx(0);
+                    }
+                    setWalkthroughPlaying((p) => !p);
+                  }}
+                  className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-200 hover:border-zinc-500"
+                >
+                  {walkthroughPlaying ? (
+                    <>
+                      <Pause className="h-3 w-3 text-amber-300" />
+                      Pause
+                    </>
+                  ) : (
+                    <>
+                      <Play className="h-3 w-3 text-emerald-400" />
+                      Play
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  disabled={walkthroughIdx >= visibleStages.length - 1}
+                  onClick={() => {
+                    setWalkthroughPlaying(false);
+                    setWalkthroughIdx((i) =>
+                      Math.min(visibleStages.length - 1, i + 1)
+                    );
+                  }}
+                  aria-label="Next walkthrough step"
+                  className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-200 hover:border-zinc-500 disabled:opacity-40"
+                >
+                  Next
+                  <ChevronRight className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWalkthroughOpen(false);
+                    setWalkthroughPlaying(false);
+                  }}
+                  aria-label="Exit walkthrough"
+                  className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-[#09090B] px-2 py-1 text-[11px] text-zinc-300 hover:border-zinc-600"
+                >
+                  <X className="h-3 w-3" />
+                  Exit walkthrough
+                </button>
+              </div>
+            </div>
+            <p className="text-xs text-zinc-300">{stageCopy.oneLiner}</p>
+            <p className="rounded border border-zinc-800/80 bg-[#09090B]/80 px-2.5 py-1.5 text-xs text-emerald-200">
+              {describeStageForQuery(curStage.id, result)}
+            </p>
+          </div>
+        );
+      })()}
 
       {/* Execution Inspector */}
       <div className="mt-3.5 rounded-lg border border-zinc-800/80 bg-[#09090B]/90 p-3">

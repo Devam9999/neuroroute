@@ -18,6 +18,8 @@ export const STAGES = {
     plain: "Your question",
     tech: "Input & cache",
     icon: "MessageSquare",
+    oneLiner:
+      "Checks whether we have answered this exact question before for an instant free reply.",
     what: "We receive your question and check whether we've answered the exact same one before.",
     why: "A repeated question can be answered instantly for free, with no AI call needed.",
   },
@@ -25,6 +27,8 @@ export const STAGES = {
     plain: "Difficulty check",
     tech: "Complexity estimator",
     icon: "Gauge",
+    oneLiner:
+      "Scores clues like math, company policy terms, and uncertainty to pick the right AI tier.",
     what: 'We look for clues: numbers and math, mentions of company policy, risky words like "financial" or "legal", and signs of uncertainty.',
     why: 'This decides how much "brain power" (and money) the question deserves.',
   },
@@ -32,6 +36,8 @@ export const STAGES = {
     plain: "Chosen route",
     tech: "Pathway / tools",
     icon: "GitBranch",
+    oneLiner:
+      "Sends your question to Quick answer, Look it up (with docs), or Careful analysis (with calculator).",
     what: "The question goes to one of three routes: ⚡ Quick answer (small AI), 📚 Look it up (AI + your documents), or 🧮 Careful analysis (powerful AI + calculator).",
     why: "Matching the route to the question avoids paying top price for easy questions.",
   },
@@ -39,6 +45,8 @@ export const STAGES = {
     plain: "Confidence check",
     tech: "Confidence gate",
     icon: "ShieldCheck",
+    oneLiner:
+      "Checks how sure the AI is (0%–100%) so shaky guesses do not reach you unchecked.",
     what: "We measure how sure the AI is about its answer, from 0% to 100%. The bar to pass is shown on the node.",
     why: "Small AIs sometimes guess. This check stops a shaky answer from reaching you.",
   },
@@ -46,6 +54,8 @@ export const STAGES = {
     plain: "Second opinion",
     tech: "Escalation / verifier",
     icon: "UserCheck",
+    oneLiner:
+      "Passes unsure answers to a stronger AI, or runs a separate checker AI on careful-analysis answers.",
     what: "If the AI wasn't sure enough, we automatically pass the question to a stronger AI. Careful-analysis answers are also reviewed by a separate checker AI.",
     why: "You get the cheap answer when it's good enough, and the expensive one only when it's needed.",
   },
@@ -53,6 +63,8 @@ export const STAGES = {
     plain: "Final answer",
     tech: "Output & trace",
     icon: "CheckCircle2",
+    oneLiner:
+      "Delivers the answer along with its sources, exact math results, and cost.",
     what: "The answer, plus where it came from (documents, calculator) and what it cost.",
     why: "You can see why you can trust it, instead of just being asked to.",
   },
