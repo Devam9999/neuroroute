@@ -27,6 +27,7 @@ import {
   Zap,
 } from "lucide-react";
 import { HeroSection } from "@/components/HeroSection";
+import { ImpactPanel } from "@/components/ImpactPanel";
 import { PathwayGraph } from "@/components/PathwayGraph";
 import { TelemetryCharts } from "@/components/TelemetryCharts";
 import { ViewModeProvider, useViewMode } from "@/context/ViewModeContext";
@@ -1665,6 +1666,9 @@ function NeuroRouteDashboard() {
           </div>
         </section>
         )}
+
+        {/* Why This Matters Impact Panel */}
+        <ImpactPanel telemetry={telemetry} benchmark={benchmark} />
 
         {/* Executive Telemetry & Policy Studio */}
         <TelemetryCharts
