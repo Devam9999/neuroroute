@@ -98,6 +98,7 @@ export interface InferResponse {
   cached_query?: string | null;
   policy_category?: string | null;
   promoted_by_policy?: boolean;
+  active_threshold?: number;
   baseline_comparison: BaselineComparison;
   created_at: string;
 }

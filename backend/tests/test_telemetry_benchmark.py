@@ -597,3 +597,35 @@ def test_trace_lookup_by_id_and_404(
 
         missing_resp = client.get("/api/traces/nonexistent-trace-id-999")
         assert missing_resp.status_code == 404
+
+
+def test_active_threshold_reflects_learned_policy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    test_db = tmp_path / "active_threshold.db"
+    monkeypatch.setattr(database, "settings", replace(settings, db_path=test_db))
+
+    with TestClient(app) as client:
+        for idx in range(6):
+            r = client.post(
+                "/api/infer",
+                json={
+                    "query": f"Maybe this edge case #{idx} is unclear and ambiguous?",
+                    "budget_preference": 0.0,
+                    "force_simulation": True,
+                },
+            )
+            assert r.status_code == 200
+
+        follow = client.post(
+            "/api/infer",
+            json={
+                "query": "Maybe this final edge case is unclear?",
+                "budget_preference": 0.0,
+                "force_simulation": True,
+            },
+        )
+        assert follow.status_code == 200
+        body = follow.json()
+        assert body["policy_category"] == "ambiguous"
+        assert body["active_threshold"] < 0.75

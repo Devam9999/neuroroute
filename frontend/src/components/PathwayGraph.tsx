@@ -280,7 +280,13 @@ export function PathwayGraph({
                   {stage.label}
                 </div>
                 <div className="mt-0.5 text-[11px] opacity-70">
-                  {stage.subtitle}
+                  {stage.id === "confidence"
+                    ? (() => {
+                        const activeThreshold = result?.active_threshold ?? 0.75;
+                        const isLearned = Math.abs(activeThreshold - 0.75) > 1e-6;
+                        return `Threshold ≥ ${activeThreshold.toFixed(2)}${isLearned ? " (learned)" : ""}`;
+                      })()
+                    : stage.subtitle}
                 </div>
               </button>
 

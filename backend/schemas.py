@@ -110,6 +110,7 @@ class InferResponse(BaseModel):
     cached_query: str | None = None
     policy_category: str | None = None
     promoted_by_policy: bool = False
+    active_threshold: float = 0.75
     baseline_comparison: BaselineComparison
     created_at: str = Field(
         default_factory=lambda: datetime.now(timezone.utc).isoformat()

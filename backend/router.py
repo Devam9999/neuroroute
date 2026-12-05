@@ -190,6 +190,7 @@ def _build_cached_response(
         cached_query=cached_query,
         policy_category=cached.get("policy_category"),
         promoted_by_policy=bool(cached.get("promoted_by_policy", False)),
+        active_threshold=float(cached.get("active_threshold", settings.confidence_threshold)),
         baseline_comparison=BaselineComparison(
             fixed_heavy_latency_ms=fixed_latency,
             fixed_heavy_cost_usd=fixed_cost,
@@ -411,10 +412,12 @@ def iter_inference(
 
     current_route: RoutePath = initial_route
     promoted_by_policy = False
+    active_threshold = settings.confidence_threshold
     graph_detail = f"Constructed dynamic execution DAG for '{current_route}' pathway"
 
     if use_learned_policy and force_route is None:
         learned_policy = get_category_policy(policy_category)
+        active_threshold = learned_policy.dynamic_threshold
         if (
             learned_policy.dynamic_threshold < settings.confidence_threshold
             and current_route != "high_risk"
@@ -963,6 +966,7 @@ def iter_inference(
         cache_hit=False,
         policy_category=policy_category,
         promoted_by_policy=promoted_by_policy,
+        active_threshold=round(active_threshold, 3),
         baseline_comparison=BaselineComparison(
             fixed_heavy_latency_ms=fixed_latency,
             fixed_heavy_cost_usd=fixed_cost,

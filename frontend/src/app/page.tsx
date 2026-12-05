@@ -530,7 +530,7 @@ export default function NeuroRouteDashboard() {
                 NeuroRoute — Self-Optimizing AI Inference
               </h1>
               <p className="text-[11px] text-zinc-500">
-                SNH-AI-02 Observability Console · Confidence Gate &lt; 0.75
+                SNH-AI-02 Observability Console · Default gate 0.75 · adaptive per category
               </p>
             </div>
           </div>
@@ -861,6 +861,14 @@ export default function NeuroRouteDashboard() {
                   <Zap className="h-3 w-3" />
                   {result.route}
                 </span>
+                {result.policy_category && (
+                  <span
+                    title="Category used for policy learning; the route may differ."
+                    className="rounded-md border border-zinc-800 bg-[#09090B] px-2.5 py-0.5 text-zinc-300"
+                  >
+                    · {result.policy_category}
+                  </span>
+                )}
                 <span className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-[#09090B] px-2.5 py-0.5 text-zinc-200">
                   <Sparkles className="h-3 w-3 text-zinc-400" />
                   conf {result.confidence.toFixed(2)}
