@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import re
@@ -16,8 +17,10 @@ from schemas import ExecutionMode
 
 try:
     from google import genai
+    from google.genai import types as genai_types
 except ImportError:  # pragma: no cover - handled gracefully in fallback
     genai = None  # type: ignore[assignment]
+    genai_types = None  # type: ignore[assignment]
 
 
 @dataclass(frozen=True)
@@ -33,6 +36,7 @@ class LLMResult:
     model_id: str
     execution_mode: ExecutionMode
     fallback_reason: str | None = None
+    confidence_method: str = "heuristic"
 
 
 @dataclass(frozen=True)
@@ -49,6 +53,7 @@ class VerifierResult:
     model_id: str
     execution_mode: ExecutionMode
     fallback_reason: str | None = None
+    confidence_method: str = "heuristic"
 
 
 class LLMClient:
@@ -81,11 +86,28 @@ class LLMClient:
                     self._client = None
 
         if not force_simulation and self._client is not None and settings.gemini_configured:
-            start = time.perf_counter()
+            method = settings.confidence_method
             try:
+                if method == "self_consistency" and tier in {"fast", "moderate"}:
+                    return self._generate_self_consistent(
+                        prompt=prompt,
+                        tier=tier,
+                        system_instruction=system_instruction,
+                    )
+
+                effective_instruction = system_instruction
+                if method == "self_rating":
+                    rating_hint = (
+                        "End your reply with a final line exactly: CONFIDENCE: <0.00-1.00>"
+                    )
+                    effective_instruction = (
+                        f"{system_instruction.strip()}\n{rating_hint}".strip()
+                    )
+
+                start = time.perf_counter()
                 full_prompt = (
-                    f"{system_instruction.strip()}\n\n{prompt}".strip()
-                    if system_instruction
+                    f"{effective_instruction.strip()}\n\n{prompt}".strip()
+                    if effective_instruction
                     else prompt
                 )
                 response = self._client.models.generate_content(
@@ -106,7 +128,13 @@ class LLMClient:
                     getattr(usage, "candidates_token_count", 0)
                     or max(20, len(text.split()) * 2)
                 )
-                confidence = self._estimate_confidence(prompt, text, tier)
+                if method == "self_rating":
+                    text, confidence = self._parse_self_rating(text)
+                    used_method = "self_rating"
+                else:
+                    confidence = self._estimate_confidence(prompt, text, tier)
+                    used_method = "heuristic"
+
                 return LLMResult(
                     text=text,
                     confidence=confidence,
@@ -117,6 +145,7 @@ class LLMClient:
                     model_id=spec.model_id,
                     execution_mode="live",
                     fallback_reason=None,
+                    confidence_method=used_method,
                 )
             except Exception as exc:
                 return self._simulate(
@@ -178,7 +207,100 @@ class LLMClient:
             model_id=spec.model_id,
             execution_mode="simulated",
             fallback_reason=fallback_reason,
+            confidence_method="heuristic",
         )
+
+    def _generate_self_consistent(
+        self,
+        prompt: str,
+        tier: TierName,
+        system_instruction: str,
+    ) -> LLMResult:
+        """Sample N=2 live completions in parallel at temperature=0.7 and score agreement."""
+        spec = MODEL_SPECS[tier]
+        full_prompt = (
+            f"{system_instruction.strip()}\n\n{prompt}".strip()
+            if system_instruction
+            else prompt
+        )
+        config = (
+            genai_types.GenerateContentConfig(temperature=0.7)
+            if genai_types is not None
+            else {"temperature": 0.7}
+        )
+
+        def _sample_once() -> tuple[str, int, int, float]:
+            start = time.perf_counter()
+            response = self._client.models.generate_content(  # type: ignore[union-attr]
+                model=spec.model_id,
+                contents=full_prompt,
+                config=config,
+            )
+            elapsed_ms = (time.perf_counter() - start) * 1000.0
+            text = (getattr(response, "text", None) or "").strip()
+            if not text:
+                raise ValueError("Empty response from Gemini API")
+            usage = getattr(response, "usage_metadata", None)
+            p_tok = int(
+                getattr(usage, "prompt_token_count", 0)
+                or max(24, len(full_prompt.split()) * 2)
+            )
+            c_tok = int(
+                getattr(usage, "candidates_token_count", 0)
+                or max(20, len(text.split()) * 2)
+            )
+            return text, p_tok, c_tok, elapsed_ms
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            f1 = pool.submit(_sample_once)
+            f2 = pool.submit(_sample_once)
+            t1, p1, c1, l1 = f1.result()
+            t2, p2, c2, l2 = f2.result()
+
+        agreement = self._compute_agreement(t1, t2)
+        confidence = round(0.5 + 0.45 * agreement, 3)
+        total_prompt = p1 + p2
+        total_completion = c1 + c2
+        total_cost = calculate_cost_usd(tier, total_prompt, total_completion)
+        return LLMResult(
+            text=t1,
+            confidence=confidence,
+            prompt_tokens=total_prompt,
+            completion_tokens=total_completion,
+            latency_ms=round(l1 + l2, 2),
+            cost_usd=total_cost,
+            model_id=spec.model_id,
+            execution_mode="live",
+            fallback_reason=None,
+            confidence_method="self_consistency",
+        )
+
+    @staticmethod
+    def _compute_agreement(text_a: str, text_b: str) -> float:
+        nums_a = set(re.findall(r"-?\d+(?:\.\d+)?", text_a))
+        nums_b = set(re.findall(r"-?\d+(?:\.\d+)?", text_b))
+        if nums_a and nums_b:
+            union = nums_a | nums_b
+            return len(nums_a & nums_b) / len(union) if union else 1.0
+        toks_a = set(re.findall(r"[a-z0-9]+", text_a.lower()))
+        toks_b = set(re.findall(r"[a-z0-9]+", text_b.lower()))
+        if not toks_a and not toks_b:
+            return 1.0
+        union_toks = toks_a | toks_b
+        return len(toks_a & toks_b) / len(union_toks) if union_toks else 0.0
+
+    @staticmethod
+    def _parse_self_rating(text: str) -> tuple[str, float]:
+        pattern = re.compile(
+            r"(?:\r?\n)?\s*CONFIDENCE:\s*([0-9]*\.?[0-9]+)\s*$",
+            re.IGNORECASE,
+        )
+        match = pattern.search(text)
+        if not match:
+            return text, 0.6
+        score = max(0.0, min(1.0, float(match.group(1))))
+        cleaned = text[: match.start()].rstrip()
+        return cleaned or text, round(score, 3)
 
     @staticmethod
     def _estimate_confidence(prompt: str, text: str, tier: TierName) -> float:

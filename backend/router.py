@@ -119,6 +119,7 @@ def run_inference(
                 initial_route=cached["initial_route"],
                 complexity=ComplexitySummary(**cached["complexity"]),
                 confidence=float(cached["confidence"]),
+                confidence_method=str(cached.get("confidence_method", "heuristic")),
                 escalated=False,
                 escalation_reason=None,
                 total_latency_ms=cache_latency,
@@ -247,6 +248,7 @@ def run_inference(
     escalation_reason: str | None = None
     answer = ""
     confidence = 0.0
+    confidence_method = "heuristic"
     execution_mode = "simulated"
     fallback_reason: str | None = None
 
@@ -266,6 +268,7 @@ def run_inference(
             total_cost_usd += llm_res.cost_usd
             answer = llm_res.text
             confidence = llm_res.confidence
+            confidence_method = llm_res.confidence_method
             if _has_ambiguity_signal(request.query) and confidence >= threshold:
                 confidence = 0.62
 
@@ -333,6 +336,7 @@ def run_inference(
                 answer = llm_res.text
 
             confidence = llm_res.confidence
+            confidence_method = llm_res.confidence_method
             if _has_ambiguity_signal(request.query) and "verify" in request.query.lower():
                 confidence = min(confidence, 0.68)
 
@@ -500,6 +504,7 @@ def run_inference(
 
             verifier_verdict = f"{ver_res.verdict.upper()}: {ver_res.issues}"
             confidence = ver_res.score
+            confidence_method = "verifier"
             verified = ver_res.verdict == "pass"
 
         # 5. Confidence Check & Escalation Decision
@@ -561,6 +566,7 @@ def run_inference(
         initial_route=initial_route,
         complexity=complexity,
         confidence=round(confidence, 3),
+        confidence_method=confidence_method,
         escalated=escalated,
         escalation_reason=escalation_reason,
         total_latency_ms=round(cumulative_ms, 2),

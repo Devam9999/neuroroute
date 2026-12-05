@@ -54,3 +54,108 @@ def test_health_endpoint() -> None:
     assert body["db_ready"] is True
     assert body["knowledge_docs_count"] == 5
     assert body["default_mode"] in {"live", "simulated"}
+
+
+def test_self_consistency_disagreement_escalates_and_agreement_passes(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    from config import settings
+    import database
+    import llm_client as llm_client_mod
+
+    test_db = tmp_path / "self_consistency.db"
+    monkeypatch.setattr(database, "settings", replace(settings, db_path=test_db))
+    live_settings = replace(
+        settings,
+        gemini_api_key="test-key",
+        force_simulation=False,
+        confidence_method="self_consistency",
+    )
+    monkeypatch.setattr(llm_client_mod, "settings", live_settings)
+
+    # 1. Disagreeing fast samples -> confidence < 0.75 -> triggers escalation
+    disagree_samples = iter(["The answer is 42.", "The answer is 99."])
+
+    class FakeModels:
+        def generate_content(self, **_kwargs):
+            txt = next(disagree_samples, "Consistent fallback answer.")
+            return SimpleNamespace(
+                text=txt,
+                usage_metadata=SimpleNamespace(
+                    prompt_token_count=20, candidates_token_count=10
+                ),
+            )
+
+    monkeypatch.setattr(
+        llm_client_mod.llm_client, "_client", SimpleNamespace(models=FakeModels())
+    )
+
+    with TestClient(app) as client:
+        resp = client.post(
+            "/api/infer",
+            json={"query": "What is the capital of France?", "force_simulation": False},
+        )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["initial_route"] == "fast"
+    assert body["escalated"] is True
+
+    # 2. Identical samples -> confidence >= 0.9
+    class AgreeModels:
+        def generate_content(self, **_kwargs):
+            return SimpleNamespace(
+                text="The capital of France is Paris.",
+                usage_metadata=SimpleNamespace(
+                    prompt_token_count=20, candidates_token_count=10
+                ),
+            )
+
+    monkeypatch.setattr(
+        llm_client_mod.llm_client, "_client", SimpleNamespace(models=AgreeModels())
+    )
+    res_agree = llm_client_mod.llm_client.generate(
+        prompt="What is the capital of France?",
+        tier="fast",
+        force_simulation=False,
+    )
+    assert res_agree.confidence >= 0.9
+    assert res_agree.confidence_method == "self_consistency"
+
+
+def test_self_rating_parses_and_strips_line(monkeypatch) -> None:
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    from config import settings
+    import llm_client as llm_client_mod
+
+    live_settings = replace(
+        settings,
+        gemini_api_key="test-key",
+        force_simulation=False,
+        confidence_method="self_rating",
+    )
+    monkeypatch.setattr(llm_client_mod, "settings", live_settings)
+
+    class RatingModels:
+        def generate_content(self, **_kwargs):
+            return SimpleNamespace(
+                text="Paris is the capital of France.\nCONFIDENCE: 0.92",
+                usage_metadata=SimpleNamespace(
+                    prompt_token_count=15, candidates_token_count=12
+                ),
+            )
+
+    client = LLMClient()
+    client._client = SimpleNamespace(models=RatingModels())
+    res = client.generate(
+        prompt="What is the capital of France?",
+        tier="fast",
+        force_simulation=False,
+    )
+    assert res.text == "Paris is the capital of France."
+    assert res.confidence == 0.92
+    assert res.confidence_method == "self_rating"

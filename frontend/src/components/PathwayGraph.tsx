@@ -267,9 +267,14 @@ export function PathwayGraph({ result, loading }: PathwayGraphProps) {
           <span className="text-xs font-medium text-zinc-200">
             Inspector · <span className="text-zinc-400">{activeStage.label}</span>
           </span>
-          <span className="text-[11px] text-zinc-500">
-            Select any node to inspect step latency, tokens &amp; cost
-          </span>
+          <div className="flex items-center gap-2 text-[11px] text-zinc-500">
+            {result?.confidence_method && (
+              <span className="rounded border border-zinc-800 bg-[#111113] px-2 py-0.5 font-mono text-zinc-300">
+                conf_method: {result.confidence_method}
+              </span>
+            )}
+            <span>Select any node to inspect step latency, tokens &amp; cost</span>
+          </div>
         </div>
 
         {!result ? (

@@ -77,6 +77,7 @@ class InferResponse(BaseModel):
     initial_route: RoutePath
     complexity: ComplexitySummary
     confidence: float = Field(..., ge=0.0, le=1.0)
+    confidence_method: str = "heuristic"
     escalated: bool = False
     escalation_reason: str | None = None
     total_latency_ms: float

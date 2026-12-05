@@ -66,6 +66,7 @@ export interface InferResponse {
   initial_route: RoutePath;
   complexity: ComplexitySummary;
   confidence: number;
+  confidence_method?: string;
   escalated: boolean;
   escalation_reason: string | null;
   total_latency_ms: number;
@@ -102,6 +103,7 @@ export interface TraceRecord {
   route: RoutePath;
   complexity: number;
   confidence: number;
+  confidence_method?: string;
   escalated: boolean;
   total_latency_ms: number;
   total_cost_usd: number;
@@ -146,6 +148,7 @@ export interface BenchmarkQueryResult {
   route: RoutePath;
   complexity: number;
   confidence: number;
+  confidence_method?: string;
   escalated: boolean;
   neuroroute_latency_ms: number;
   fixed_heavy_latency_ms: number;
