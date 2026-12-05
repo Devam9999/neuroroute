@@ -30,7 +30,8 @@ import { HeroSection } from "@/components/HeroSection";
 import { PathwayGraph } from "@/components/PathwayGraph";
 import { TelemetryCharts } from "@/components/TelemetryCharts";
 import { ViewModeProvider, useViewMode } from "@/context/ViewModeContext";
-import { ROUTES } from "@/content/explain";
+import { ROUTES, USD_TO_INR } from "@/content/explain";
+import { buildDecisionNarrative } from "@/lib/story";
 import {
   ApiError,
   fetchDocs,
@@ -1313,6 +1314,65 @@ function NeuroRouteDashboard() {
                     )}
                   </div>
                 </div>
+                <div className="mb-3 rounded-lg border border-zinc-800 bg-[#111113] px-3 py-2 text-xs leading-relaxed text-zinc-200">
+                  {buildDecisionNarrative(result)}
+                </div>
+
+                {isSimple && (() => {
+                  const inrCost = result.total_cost_usd * USD_TO_INR;
+                  const timeSec = (result.total_latency_ms / 1000).toFixed(2);
+                  const savedPct = Math.round(result.baseline_comparison.cost_saved_pct);
+                  const threshold = result.active_threshold ?? 0.75;
+                  const isVerified =
+                    Boolean(result.verifier_verdict) && result.verified !== false;
+                  const isConfident =
+                    !result.verifier_verdict &&
+                    result.verified !== false &&
+                    result.confidence >= threshold;
+                  const statusLabel = isVerified
+                    ? "✓ Verified"
+                    : isConfident
+                      ? "✓ Confident"
+                      : "⚠ Needs review";
+                  const statusClass =
+                    isVerified || isConfident
+                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                      : "border-amber-500/40 bg-amber-500/10 text-amber-300";
+
+                  return (
+                    <div className="mb-3 flex flex-wrap gap-1.5 text-[11px]">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-medium ${routeBadgeClass(
+                          result.route
+                        )}`}
+                      >
+                        <span aria-hidden="true">{ROUTES[result.route].emoji}</span>
+                        {ROUTES[result.route].plain}
+                      </span>
+                      <span className="rounded-md border border-zinc-800 bg-[#111113] px-2 py-0.5 font-mono tabular-nums text-zinc-300">
+                        ₹{inrCost.toFixed(3)} (${result.total_cost_usd.toFixed(4)})
+                      </span>
+                      <span className="rounded-md border border-zinc-800 bg-[#111113] px-2 py-0.5 font-mono tabular-nums text-zinc-300">
+                        {timeSec}s
+                      </span>
+                      <span
+                        className={`rounded-md border px-2 py-0.5 font-medium ${
+                          savedPct >= 0
+                            ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                            : "border-amber-500/30 bg-amber-500/10 text-amber-300"
+                        }`}
+                      >
+                        {savedPct >= 0
+                          ? `${savedPct}% cheaper than Heavyweight`
+                          : `${Math.abs(savedPct)}% costlier than Heavyweight`}
+                      </span>
+                      <span className={`rounded-md border px-2 py-0.5 font-medium ${statusClass}`}>
+                        {statusLabel}
+                      </span>
+                    </div>
+                  );
+                })()}
+
                 {lastUsedSchema ? (
                   <pre className="overflow-x-auto rounded-md border border-zinc-800 bg-[#111113] p-3 font-mono text-xs leading-relaxed text-zinc-200">
                     <code>{renderHighlightedJson(result.answer)}</code>
