@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity,
   BarChart3,
@@ -12,7 +12,9 @@ import {
   Copy,
   Download,
   FileText,
+  Loader2,
   Play,
+  RotateCw,
   Share2,
   ShieldAlert,
   Sparkles,
@@ -222,8 +224,11 @@ export default function NeuroRouteDashboard() {
   const [docUploadMsg, setDocUploadMsg] = useState<string | null>(null);
   const [copiedTraceJson, setCopiedTraceJson] = useState<boolean>(false);
   const [sharedTraceUrl, setSharedTraceUrl] = useState<boolean>(false);
+  const [wakingTimedOut, setWakingTimedOut] = useState<boolean>(false);
+  const [retryAction, setRetryAction] = useState<(() => void) | null>(null);
+  const offlineSinceRef = useRef<number | null>(null);
 
-  const loadInitialData = async () => {
+  const loadInitialData = useCallback(async () => {
     try {
       const [h, t, ph, rs, dl] = await Promise.all([
         fetchHealth(),
@@ -234,19 +239,38 @@ export default function NeuroRouteDashboard() {
       ]);
       setHealth(h);
       setHealthError(null);
+      setWakingTimedOut(false);
+      offlineSinceRef.current = null;
       setTelemetry(t);
       setPolicyHistory(ph.history);
       setRouterStatus(rs);
       setDocs(dl.docs);
     } catch (err) {
+      if (offlineSinceRef.current === null) {
+        offlineSinceRef.current = Date.now();
+      }
       setHealthError(
         err instanceof Error ? err.message : "Backend unreachable"
       );
     }
-  };
+  }, []);
+
+  const markOnlineAndRefresh = useCallback(async () => {
+    setHealthError(null);
+    setWakingTimedOut(false);
+    offlineSinceRef.current = null;
+    try {
+      const [h, t] = await Promise.all([fetchHealth(), fetchTelemetry()]);
+      setHealth(h);
+      setTelemetry(t);
+    } catch {
+      // Ignore secondary refresh error
+    }
+  }, []);
 
   useEffect(() => {
     setSessionId(getOrCreateSessionId());
+    offlineSinceRef.current = Date.now();
     void loadInitialData();
     const traceParam =
       typeof window !== "undefined"
@@ -257,6 +281,7 @@ export default function NeuroRouteDashboard() {
         .then((loaded) => {
           setResult(loaded);
           setQuery(loaded.query);
+          void markOnlineAndRefresh();
         })
         .catch((err) => {
           setError(
@@ -264,7 +289,50 @@ export default function NeuroRouteDashboard() {
           );
         });
     }
-  }, []);
+  }, [loadInitialData, markOnlineAndRefresh]);
+
+  useEffect(() => {
+    const isOnline = Boolean(health);
+    const intervalMs = isOnline ? 30_000 : 5_000;
+
+    const tick = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        return;
+      }
+      if (!isOnline) {
+        if (offlineSinceRef.current === null) {
+          offlineSinceRef.current = Date.now();
+        }
+        if (Date.now() - offlineSinceRef.current >= 180_000) {
+          setWakingTimedOut(true);
+          return;
+        }
+        void loadInitialData();
+      } else {
+        void fetchHealth()
+          .then((h) => {
+            setHealth(h);
+            setHealthError(null);
+          })
+          .catch(() => {
+            offlineSinceRef.current = Date.now();
+            setHealth(null);
+          });
+      }
+    };
+
+    const timer = setInterval(tick, intervalMs);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        tick();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [health, loadInitialData]);
 
   const handleInfer = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -326,6 +394,7 @@ export default function NeuroRouteDashboard() {
         res = await runInference(reqPayload);
       }
       setResult(res);
+      setRetryAction(null);
       setThread((prev) => [
         ...prev,
         { role: "user", content: reqPayload.query },
@@ -337,8 +406,10 @@ export default function NeuroRouteDashboard() {
       ]);
       setTelemetry(updatedTel);
       setPolicyHistory(updatedHist.history);
+      void markOnlineAndRefresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Inference failed");
+      setRetryAction(() => () => void handleInfer());
     } finally {
       setInferLoading(false);
     }
@@ -347,11 +418,14 @@ export default function NeuroRouteDashboard() {
   const handleBenchmark = async () => {
     setBenchLoading(true);
     setError(null);
+    setRetryAction(null);
     try {
       const res = await runBenchmark(benchmarkMode);
       setBenchmark(res);
+      void markOnlineAndRefresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Benchmark failed");
+      setRetryAction(() => () => void handleBenchmark());
     } finally {
       setBenchLoading(false);
     }
@@ -487,10 +561,35 @@ export default function NeuroRouteDashboard() {
                   saved: {(telemetry?.cost_saved_pct ?? 0).toFixed(1)}%
                 </span>
               </>
+            ) : wakingTimedOut ? (
+              <div className="inline-flex items-center gap-2">
+                <span
+                  title={healthError || "Backend unreachable"}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-rose-300"
+                >
+                  <ShieldAlert className="h-3 w-3" />
+                  Backend Offline
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWakingTimedOut(false);
+                    offlineSinceRef.current = Date.now();
+                    void loadInitialData();
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200 transition hover:border-zinc-500"
+                >
+                  <RotateCw className="h-3 w-3" />
+                  Retry
+                </button>
+              </div>
             ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-md border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-rose-300">
-                <ShieldAlert className="h-3 w-3" />
-                {healthError ? "Backend Offline" : "Connecting…"}
+              <span
+                title={healthError || "Waking up server… (free tier, ~30–60 s)"}
+                className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/35 bg-amber-500/10 px-2.5 py-1 text-amber-300"
+              >
+                <Loader2 className="h-3 w-3 animate-spin" />
+                Waking up server… (free tier, ~30–60 s)
               </span>
             )}
           </div>
@@ -671,7 +770,8 @@ export default function NeuroRouteDashboard() {
                 />
                 <button
                   type="submit"
-                  disabled={inferLoading || !query.trim()}
+                  disabled={inferLoading || !query.trim() || !health}
+                  title={!health ? "Waking up server… (free tier, ~30–60 s)" : undefined}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-100 px-4 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-white disabled:opacity-50"
                 >
                   <Play className="h-3.5 w-3.5" />
@@ -696,7 +796,8 @@ export default function NeuroRouteDashboard() {
                 <button
                   type="button"
                   onClick={handleBenchmark}
-                  disabled={benchLoading}
+                  disabled={benchLoading || !health}
+                  title={!health ? "Waking up server… (free tier, ~30–60 s)" : undefined}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-2 text-xs font-semibold text-zinc-200 transition hover:border-zinc-500 hover:bg-zinc-800 disabled:opacity-50"
                 >
                   <BarChart3 className="h-3.5 w-3.5" />
@@ -707,8 +808,23 @@ export default function NeuroRouteDashboard() {
           </form>
 
           {error && (
-            <div className="rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
-              {error}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+              <span>{error}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setError(null);
+                  if (retryAction) {
+                    retryAction();
+                  } else {
+                    void loadInitialData();
+                  }
+                }}
+                className="inline-flex items-center gap-1 rounded border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[11px] font-medium text-rose-200 transition hover:bg-rose-500/25"
+              >
+                <RotateCw className="h-3 w-3" />
+                Retry
+              </button>
             </div>
           )}
         </section>

@@ -18,6 +18,46 @@ const API_BASE =
 
 const ADMIN_KEY_STORAGE = "neuroroute_admin_key";
 const SESSION_ID_STORAGE = "neuroroute_session_id";
+const SHORT_TIMEOUT_MS = 10_000;
+const LONG_TIMEOUT_MS = 90_000;
+
+export class ApiError extends Error {
+  status?: number;
+  rawMessage: string;
+
+  constructor(message: string, rawMessage: string, status?: number) {
+    super(message);
+    this.name = "ApiError";
+    this.rawMessage = rawMessage;
+    this.status = status;
+  }
+}
+
+function mapApiError(err: unknown, status?: number, rawText?: string): ApiError {
+  const raw =
+    rawText ||
+    (err instanceof Error ? err.message : String(err || "Request failed"));
+  if (status === 429) {
+    return new ApiError("Rate limit reached, try again in a minute.", raw, status);
+  }
+  if (status !== undefined && status >= 500) {
+    return new ApiError("Server error. Please retry.", raw, status);
+  }
+  if (status !== undefined) {
+    return new ApiError(`API ${status}: ${raw}`, raw, status);
+  }
+  const isNetworkOrAbort =
+    (err instanceof DOMException && err.name === "AbortError") ||
+    err instanceof TypeError ||
+    /failed to fetch|networkerror|aborted|load failed/i.test(raw);
+  if (isNetworkOrAbort) {
+    return new ApiError(
+      "Can't reach the NeuroRoute server. It may be waking up; retrying…",
+      raw
+    );
+  }
+  return new ApiError(raw, raw);
+}
 
 function generateSessionId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -60,33 +100,49 @@ export function setAdminKey(key: string): void {
 async function apiFetch<T>(
   path: string,
   init?: RequestInit,
-  includeAdminKey = false
+  includeAdminKey = false,
+  timeoutMs = SHORT_TIMEOUT_MS
 ): Promise<T> {
   const adminKey = includeAdminKey ? getAdminKey() : "";
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    headers: {
-      "Content-Type": "application/json",
-      ...(adminKey ? { "X-Admin-Key": adminKey } : {}),
-      ...(init?.headers || {}),
-    },
-  });
-  if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    throw new Error(`API ${res.status}: ${text || res.statusText}`);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${API_BASE}${path}`, {
+      ...init,
+      signal: controller.signal,
+      headers: {
+        "Content-Type": "application/json",
+        ...(adminKey ? { "X-Admin-Key": adminKey } : {}),
+        ...(init?.headers || {}),
+      },
+    });
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      throw mapApiError(null, res.status, text || res.statusText);
+    }
+    return (await res.json()) as T;
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
+    throw mapApiError(err);
+  } finally {
+    clearTimeout(timer);
   }
-  return (await res.json()) as T;
 }
 
 export function fetchHealth(): Promise<HealthResponse> {
-  return apiFetch<HealthResponse>("/api/health", { cache: "no-store" });
+  return apiFetch<HealthResponse>("/api/health", { cache: "no-store" }, false, SHORT_TIMEOUT_MS);
 }
 
 export function runInference(payload: InferRequest): Promise<InferResponse> {
-  return apiFetch<InferResponse>("/api/infer", {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
+  return apiFetch<InferResponse>(
+    "/api/infer",
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+    false,
+    LONG_TIMEOUT_MS
+  );
 }
 
 export async function streamInference(
@@ -96,60 +152,70 @@ export async function streamInference(
     onToken?: (token: string) => void;
   }
 ): Promise<InferResponse> {
-  const res = await fetch(`${API_BASE}/api/infer/stream`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok || !res.body) {
-    const text = await res.text().catch(() => "");
-    throw new Error(`Stream ${res.status}: ${text || res.statusText}`);
-  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), LONG_TIMEOUT_MS);
+  try {
+    const res = await fetch(`${API_BASE}/api/infer/stream`, {
+      method: "POST",
+      signal: controller.signal,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok || !res.body) {
+      const text = await res.text().catch(() => "");
+      throw mapApiError(null, res.status, text || res.statusText);
+    }
 
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  let finalResult: InferResponse | null = null;
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let finalResult: InferResponse | null = null;
 
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
 
-    const blocks = buffer.split("\n\n");
-    buffer = blocks.pop() ?? "";
+      const blocks = buffer.split("\n\n");
+      buffer = blocks.pop() ?? "";
 
-    for (const block of blocks) {
-      let eventType = "message";
-      const dataLines: string[] = [];
-      for (const line of block.split("\n")) {
-        if (line.startsWith("event:")) {
-          eventType = line.slice(6).trim();
-        } else if (line.startsWith("data:")) {
-          dataLines.push(line.slice(5).trim());
+      for (const block of blocks) {
+        let eventType = "message";
+        const dataLines: string[] = [];
+        for (const line of block.split("\n")) {
+          if (line.startsWith("event:")) {
+            eventType = line.slice(6).trim();
+          } else if (line.startsWith("data:")) {
+            dataLines.push(line.slice(5).trim());
+          }
+        }
+        if (dataLines.length === 0) continue;
+        const rawData = dataLines.join("\n");
+        const parsed = JSON.parse(rawData);
+        if (eventType === "step") {
+          handlers.onStep?.(parsed as StepTrace);
+        } else if (eventType === "token") {
+          handlers.onToken?.(String(parsed.token ?? ""));
+        } else if (eventType === "result") {
+          finalResult = parsed as InferResponse;
         }
       }
-      if (dataLines.length === 0) continue;
-      const rawData = dataLines.join("\n");
-      const parsed = JSON.parse(rawData);
-      if (eventType === "step") {
-        handlers.onStep?.(parsed as StepTrace);
-      } else if (eventType === "token") {
-        handlers.onToken?.(String(parsed.token ?? ""));
-      } else if (eventType === "result") {
-        finalResult = parsed as InferResponse;
-      }
     }
-  }
 
-  if (!finalResult) {
-    throw new Error("Stream ended without a final result event");
+    if (!finalResult) {
+      throw new Error("Stream ended without a final result event");
+    }
+    return finalResult;
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
+    throw mapApiError(err);
+  } finally {
+    clearTimeout(timer);
   }
-  return finalResult;
 }
 
 export function fetchTelemetry(): Promise<TelemetryResponse> {
-  return apiFetch<TelemetryResponse>("/api/telemetry", { cache: "no-store" });
+  return apiFetch<TelemetryResponse>("/api/telemetry", { cache: "no-store" }, false, SHORT_TIMEOUT_MS);
 }
 
 export function runBenchmark(
@@ -161,7 +227,8 @@ export function runBenchmark(
       method: "POST",
       body: JSON.stringify({ mode }),
     },
-    true
+    true,
+    LONG_TIMEOUT_MS
   );
 }
 
