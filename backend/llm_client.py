@@ -9,7 +9,7 @@ import json
 import re
 import time
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, Iterator, Literal
 
 import numpy as np
 
@@ -738,6 +738,82 @@ class LLMClient:
         if nums_a and nums_b:
             return bool(nums_a & nums_b)
         return bool(answer_a.strip() and answer_b.strip())
+
+    def generate_stream(
+        self,
+        prompt: str,
+        tier: TierName,
+        system_instruction: str = "",
+        force_simulation: bool = False,
+        simulate_delay: bool = False,
+        hallucination_check: bool = True,
+    ) -> Iterator[tuple[str, Any]]:
+        """Yield ('token', str) chunks and a final ('done', LLMResult)."""
+        if (
+            not force_simulation
+            and settings.gemini_configured
+            and genai is not None
+            and self._client is not None
+            and hasattr(self._client.models, "generate_content_stream")
+        ):
+            spec = MODEL_SPECS[tier]
+            full_prompt = (
+                f"{system_instruction.strip()}\n\n{prompt}".strip()
+                if system_instruction
+                else prompt
+            )
+            start = time.perf_counter()
+            chunks: list[str] = []
+            try:
+                for chunk in self._client.models.generate_content_stream(
+                    model=spec.model_id,
+                    contents=full_prompt,
+                ):
+                    piece = getattr(chunk, "text", None) or ""
+                    if piece:
+                        chunks.append(piece)
+                        yield ("token", piece)
+                full_text = "".join(chunks).strip()
+                if not full_text:
+                    raise ValueError("Empty streamed response from Gemini")
+                elapsed_ms = (time.perf_counter() - start) * 1000.0
+                p_tok = max(24, len(full_prompt.split()) * 2)
+                c_tok = max(20, len(full_text.split()) * 2)
+                _record_live_success()
+                yield (
+                    "done",
+                    LLMResult(
+                        text=full_text,
+                        confidence=self._estimate_confidence(prompt, full_text, tier),
+                        prompt_tokens=p_tok,
+                        completion_tokens=c_tok,
+                        latency_ms=round(elapsed_ms, 2),
+                        cost_usd=calculate_cost_usd(tier, p_tok, c_tok),
+                        model_id=spec.model_id,
+                        execution_mode="live",
+                        fallback_reason=None,
+                        confidence_method="heuristic",
+                    ),
+                )
+                return
+            except Exception as exc:
+                _record_live_failure(exc)
+
+        res = self.generate(
+            prompt=prompt,
+            tier=tier,
+            system_instruction=system_instruction,
+            force_simulation=force_simulation,
+            simulate_delay=simulate_delay,
+            hallucination_check=hallucination_check,
+        )
+        words = res.text.split(" ")
+        for i in range(0, len(words), 3):
+            piece = " ".join(words[i : i + 3])
+            if i + 3 < len(words):
+                piece += " "
+            yield ("token", piece)
+        yield ("done", res)
 
 
 llm_client = LLMClient()

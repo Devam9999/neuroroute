@@ -16,6 +16,7 @@ import type { InferResponse, RoutePath, StepTrace } from "@/types/neuroroute";
 
 interface PathwayGraphProps {
   result: InferResponse | null;
+  streamingSteps?: StepTrace[];
   loading: boolean;
 }
 
@@ -150,10 +151,16 @@ const BUDGET_STAGE: StageNode = {
     !!res.budget_capped || res.steps.some((s) => s.node_type === "budget"),
 };
 
-export function PathwayGraph({ result, loading }: PathwayGraphProps) {
+export function PathwayGraph({
+  result,
+  streamingSteps = [],
+  loading,
+}: PathwayGraphProps) {
   const [selectedStageId, setSelectedStageId] = useState<string>("pathway");
   const showBudgetNode = Boolean(
-    result?.budget_capped || result?.steps.some((s) => s.node_type === "budget")
+    result?.budget_capped ||
+      result?.steps.some((s) => s.node_type === "budget") ||
+      streamingSteps.some((s) => s.node_type === "budget")
   );
   const visibleStages = showBudgetNode
     ? [...STAGES.slice(0, 5), BUDGET_STAGE, ...STAGES.slice(5)]
@@ -180,7 +187,8 @@ export function PathwayGraph({ result, loading }: PathwayGraphProps) {
 
   const activeStage =
     visibleStages.find((s) => s.id === selectedStageId) ?? visibleStages[2];
-  const matchedSteps = result ? activeStage.matchSteps(result.steps) : [];
+  const currentSteps = result ? result.steps : streamingSteps;
+  const matchedSteps = activeStage.matchSteps(currentSteps);
 
   return (
     <section className="rounded-xl border border-zinc-800/90 bg-[#111113] p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]">
@@ -217,17 +225,22 @@ export function PathwayGraph({ result, loading }: PathwayGraphProps) {
       <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:gap-0">
         {visibleStages.map((stage, idx) => {
           const Icon = stage.icon;
-          const reached = result ? idx <= playbackIdx : false;
-          const active = result ? stage.isActive(result) && reached : false;
+          const stageSteps = stage.matchSteps(currentSteps);
+          const reached = result ? idx <= playbackIdx : stageSteps.length > 0;
+          const active = result
+            ? stage.isActive(result) && reached
+            : loading && stageSteps.length > 0;
           const skipped = result ? !stage.isActive(result) : false;
-          const escalated =
-            result && stage.isEscalated ? stage.isEscalated(result) && reached : false;
-          const stageSteps = result ? stage.matchSteps(result.steps) : [];
+          const escalated = result
+            ? Boolean(stage.isEscalated && stage.isEscalated(result) && reached)
+            : stageSteps.some((s) => s.status === "escalated" || s.status === "capped");
           const stageLatency = stageSteps.reduce((acc, s) => acc + s.latency_ms, 0);
           const isSelected = selectedStageId === stage.id;
           const accent = result
             ? tierAccent(result.route, escalated)
-            : { card: "", stroke: "#3f3f46", badge: "" };
+            : escalated
+              ? tierAccent("fast", true)
+              : { card: "border-sky-500/45 bg-sky-500/[0.07] text-sky-100", stroke: "#0ea5e9", badge: "" };
 
           let cardClass =
             "border-zinc-800/80 bg-[#09090B]/80 text-zinc-400";
@@ -238,6 +251,8 @@ export function PathwayGraph({ result, loading }: PathwayGraphProps) {
             } else if (active) {
               cardClass = accent.card;
             }
+          } else if (active) {
+            cardClass = accent.card;
           }
 
           return (

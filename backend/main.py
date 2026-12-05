@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+import json
 
 from fastapi import BackgroundTasks, Body, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
@@ -25,7 +27,7 @@ from database import (
 from learned_router import get_router_status, train_router
 import llm_client as llm_client_mod
 from policy import get_policy_history, reset_policies
-from router import run_inference
+from router import iter_inference, run_inference
 from schemas import (
     BenchmarkRequest,
     BenchmarkResponse,
@@ -137,6 +139,37 @@ def infer(
         if total_non_cache > 0 and total_non_cache % every == 0:
             background_tasks.add_task(train_router)
     return result
+
+
+@app.post("/api/infer/stream", tags=["inference"])
+@limiter.limit(lambda: config_mod.settings.infer_rate)
+def infer_stream(
+    request: Request,
+    payload: InferRequest,
+    background_tasks: BackgroundTasks,
+) -> StreamingResponse:
+    """Stream step, token, and final result events as Server-Sent Events (SSE)."""
+
+    def _event_stream():
+        for event_type, item in iter_inference(payload):
+            if event_type == "step":
+                yield f"event: step\ndata: {item.model_dump_json()}\n\n"
+            elif event_type == "token":
+                yield f"event: token\ndata: {json.dumps({'token': item})}\n\n"
+            elif event_type == "result":
+                save_trace(item)
+                if not item.cache_hit:
+                    total_non_cache = count_non_cache_traces()
+                    every = max(1, config_mod.settings.router_retrain_every)
+                    if total_non_cache > 0 and total_non_cache % every == 0:
+                        background_tasks.add_task(train_router)
+                yield f"event: result\ndata: {item.model_dump_json()}\n\n"
+
+    return StreamingResponse(
+        _event_stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.get("/api/telemetry", response_model=TelemetryResponse, tags=["telemetry"])

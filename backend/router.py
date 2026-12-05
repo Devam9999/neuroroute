@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from typing import Any, Iterator
 
 from config import settings
 from database import find_semantic_cache_hit, get_cached_payload, set_cached_payload
@@ -155,19 +156,19 @@ def _build_cached_response(
     )
 
 
-def run_inference(
+def iter_inference(
     request: InferRequest,
     simulate_delay: bool = True,
     use_cache: bool = True,
     learn_policy: bool = True,
     use_learned_policy: bool = True,
     force_route: RoutePath | None = None,
-) -> InferResponse:
+) -> Iterator[tuple[str, Any]]:
     """
-    Execute the full SNH-AI-02 pipeline:
-      Cache Check -> Input -> Complexity Estimator -> Policy Promotion ->
-      Model/Tool Graph Generation -> Execution -> Confidence Check ->
-      Escalation/Termination -> Policy Update & Cache Store
+    Execute the full SNH-AI-02 pipeline as an event generator, yielding:
+      ('step', StepTrace) as each node completes,
+      ('token', str) chunks for streamed answer text, and
+      ('result', InferResponse) at termination.
     """
     effective_use_cache = use_cache and force_route is None
     cache_key = _cache_key(
@@ -182,14 +183,19 @@ def run_inference(
     if effective_use_cache and use_learned_policy:
         cached = get_cached_payload(cache_key)
         if cached is not None:
-            return _build_cached_response(
+            res = _build_cached_response(
                 request,
                 cached,
                 cache_type="exact",
                 similarity=1.0,
                 cached_query=str(cached.get("query", request.query)),
             )
+            yield ("step", res.steps[0])
+            yield ("token", res.answer)
+            yield ("result", res)
+            return
     steps: list[StepTrace] = []
+    emitted_idx = 0
     cumulative_ms = 0.0
     total_prompt_tokens = 0
     total_completion_tokens = 0
@@ -198,6 +204,12 @@ def run_inference(
     tool_outputs: list[ToolOutput] = []
     verifier_verdict: str | None = None
     verified: bool = True
+
+    def flush_steps() -> Iterator[tuple[str, StepTrace]]:
+        nonlocal emitted_idx
+        while emitted_idx < len(steps):
+            yield ("step", steps[emitted_idx])
+            emitted_idx += 1
 
     def add_step(
         step_id: str,
@@ -236,6 +248,7 @@ def run_inference(
         latency_ms=1.2,
         detail=f"Received query ({len(request.query.split())} words, budget_pref={request.budget_preference:.2f})",
     )
+    yield from flush_steps()
 
     # 2. Complexity Estimator + Retrieval Pre-Check
     est_dict = estimate_complexity(request.query, request.budget_preference)
@@ -276,6 +289,7 @@ def run_inference(
         latency_ms=6.8,
         detail=complexity.reasoning,
     )
+    yield from flush_steps()
 
     # 3. Online Policy Check & Model/Tool Graph Generation
     policy_category = classify_query_category(
@@ -298,13 +312,17 @@ def run_inference(
         )
         if sem_hit is not None:
             sem_payload, sim_score, orig_query = sem_hit
-            return _build_cached_response(
+            res = _build_cached_response(
                 request,
                 sem_payload,
                 cache_type="semantic",
                 similarity=sim_score,
                 cached_query=orig_query,
             )
+            yield ("step", res.steps[0])
+            yield ("token", res.answer)
+            yield ("result", res)
+            return
 
     current_route: RoutePath = initial_route
     promoted_by_policy = False
@@ -338,6 +356,7 @@ def run_inference(
         latency_ms=3.5,
         detail=graph_detail,
     )
+    yield from flush_steps()
 
     # 3b. Pre-model AST Sandbox on ANY route (extracted or translated math)
     tool_context = ""
@@ -372,6 +391,7 @@ def run_inference(
             latency_ms=14.0,
             detail=f"Evaluated '{math_expr}' ({math_source}) -> {eval_res['result']}",
         )
+        yield from flush_steps()
         if eval_res["success"]:
             tool_context = (
                 f"\nVerified Python Sandbox Result: {math_expr} = {eval_res['result']}"
@@ -442,6 +462,7 @@ def run_inference(
                         f"decision={'DISAGREEMENT -> escalate' if disagreed else 'CONSISTENT'}"
                     ),
                 )
+            yield from flush_steps()
 
         elif current_route == "moderate":
             chunks = rag_retriever.retrieve(request.query, top_k=2)
@@ -465,6 +486,7 @@ def run_inference(
                     + (", ".join(c.doc_id for c in rag_sources) if rag_sources else "none")
                 ),
             )
+            yield from flush_steps()
 
             context_block = "\n".join(
                 f"[{c.doc_id} | score={c.score}] {c.snippet}" for c in rag_sources
@@ -532,6 +554,7 @@ def run_inference(
                         f"decision={'DISAGREEMENT -> escalate' if disagreed else 'CONSISTENT'}"
                     ),
                 )
+            yield from flush_steps()
 
         else:  # high_risk
             # Optional RAG enrichment if domain docs match
@@ -732,6 +755,7 @@ def run_inference(
                 status="escalated",
                 detail=reason,
             )
+            yield from flush_steps()
             current_route = next_route
             continue
 
@@ -743,7 +767,10 @@ def run_inference(
             latency_ms=1.5,
             detail=f"Passed gate: confidence={confidence:.2f} >= {threshold:.2f}",
         )
+        yield from flush_steps()
         break
+
+    yield from flush_steps()
 
     # 6. Baseline Comparison vs Fixed Heavy Pipeline
     fixed_latency = FIXED_HEAVY_BASELINE_LATENCY_MS
@@ -812,4 +839,35 @@ def run_inference(
             budget_bucket=budget_bucket,
         )
 
-    return response
+    words = response.answer.split(" ")
+    for i in range(0, len(words), 4):
+        piece = " ".join(words[i : i + 4])
+        if i + 4 < len(words):
+            piece += " "
+        yield ("token", piece)
+
+    yield ("result", response)
+
+
+def run_inference(
+    request: InferRequest,
+    simulate_delay: bool = True,
+    use_cache: bool = True,
+    learn_policy: bool = True,
+    use_learned_policy: bool = True,
+    force_route: RoutePath | None = None,
+) -> InferResponse:
+    """Consume iter_inference and return the final InferResponse."""
+    final_response: InferResponse | None = None
+    for event_type, payload in iter_inference(
+        request=request,
+        simulate_delay=simulate_delay,
+        use_cache=use_cache,
+        learn_policy=learn_policy,
+        use_learned_policy=use_learned_policy,
+        force_route=force_route,
+    ):
+        if event_type == "result":
+            final_response = payload
+    assert final_response is not None
+    return final_response

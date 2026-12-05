@@ -6,6 +6,7 @@ import type {
   PolicyHistoryResponse,
   PolicyResetResponse,
   RouterStatusResponse,
+  StepTrace,
   TelemetryResponse,
 } from "@/types/neuroroute";
 
@@ -58,6 +59,65 @@ export function runInference(payload: InferRequest): Promise<InferResponse> {
     method: "POST",
     body: JSON.stringify(payload),
   });
+}
+
+export async function streamInference(
+  payload: InferRequest,
+  handlers: {
+    onStep?: (step: StepTrace) => void;
+    onToken?: (token: string) => void;
+  }
+): Promise<InferResponse> {
+  const res = await fetch(`${API_BASE}/api/infer/stream`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok || !res.body) {
+    const text = await res.text().catch(() => "");
+    throw new Error(`Stream ${res.status}: ${text || res.statusText}`);
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let finalResult: InferResponse | null = null;
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+
+    const blocks = buffer.split("\n\n");
+    buffer = blocks.pop() ?? "";
+
+    for (const block of blocks) {
+      let eventType = "message";
+      const dataLines: string[] = [];
+      for (const line of block.split("\n")) {
+        if (line.startsWith("event:")) {
+          eventType = line.slice(6).trim();
+        } else if (line.startsWith("data:")) {
+          dataLines.push(line.slice(5).trim());
+        }
+      }
+      if (dataLines.length === 0) continue;
+      const rawData = dataLines.join("\n");
+      const parsed = JSON.parse(rawData);
+      if (eventType === "step") {
+        handlers.onStep?.(parsed as StepTrace);
+      } else if (eventType === "token") {
+        handlers.onToken?.(String(parsed.token ?? ""));
+      } else if (eventType === "result") {
+        finalResult = parsed as InferResponse;
+      }
+    }
+  }
+
+  if (!finalResult) {
+    throw new Error("Stream ended without a final result event");
+  }
+  return finalResult;
 }
 
 export function fetchTelemetry(): Promise<TelemetryResponse> {

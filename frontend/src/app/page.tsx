@@ -23,15 +23,18 @@ import {
   resetPolicy,
   runBenchmark,
   runInference,
+  streamInference,
   trainRouter,
 } from "@/lib/api";
 import type {
   BenchmarkResponse,
   HealthResponse,
+  InferRequest,
   InferResponse,
   PolicyHistoryEntry,
   RoutePath,
   RouterStatusResponse,
+  StepTrace,
   TelemetryResponse,
 } from "@/types/neuroroute";
 
@@ -90,6 +93,8 @@ export default function NeuroRouteDashboard() {
   const [trainingRouter, setTrainingRouter] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<InferResponse | null>(null);
+  const [streamingSteps, setStreamingSteps] = useState<StepTrace[]>([]);
+  const [streamingAnswer, setStreamingAnswer] = useState<string>("");
   const [telemetry, setTelemetry] = useState<TelemetryResponse | null>(null);
   const [policyHistory, setPolicyHistory] = useState<PolicyHistoryEntry[]>([]);
   const [routerStatus, setRouterStatus] = useState<RouterStatusResponse | null>(
@@ -128,10 +133,13 @@ export default function NeuroRouteDashboard() {
     setInferLoading(true);
     setError(null);
     setExpandedDocs({});
+    setResult(null);
+    setStreamingSteps([]);
+    setStreamingAnswer("");
     try {
       const parsedCost = parseFloat(maxCostUsd);
       const parsedLat = parseFloat(maxLatencyMs);
-      const res = await runInference({
+      const reqPayload: InferRequest = {
         query: query.trim(),
         budget_preference: budget,
         ...(Number.isFinite(parsedCost) && parsedCost > 0
@@ -140,7 +148,16 @@ export default function NeuroRouteDashboard() {
         ...(Number.isFinite(parsedLat) && parsedLat > 0
           ? { max_latency_ms: parsedLat }
           : {}),
-      });
+      };
+      let res: InferResponse;
+      try {
+        res = await streamInference(reqPayload, {
+          onStep: (step) => setStreamingSteps((prev) => [...prev, step]),
+          onToken: (tok) => setStreamingAnswer((prev) => prev + tok),
+        });
+      } catch {
+        res = await runInference(reqPayload);
+      }
       setResult(res);
       const [updatedTel, updatedHist] = await Promise.all([
         fetchTelemetry(),
@@ -381,7 +398,23 @@ export default function NeuroRouteDashboard() {
         </section>
 
         {/* Interactive SVG + Animated Execution Pipeline */}
-        <PathwayGraph result={result} loading={inferLoading} />
+        <PathwayGraph
+          result={result}
+          streamingSteps={streamingSteps}
+          loading={inferLoading}
+        />
+
+        {/* Streaming Preview while awaiting final result */}
+        {!result && inferLoading && streamingAnswer && (
+          <section className="rounded-xl border border-zinc-800/90 bg-[#111113] p-4">
+            <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-sky-400">
+              Streaming Answer…
+            </div>
+            <p className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-100">
+              {streamingAnswer}
+            </p>
+          </section>
+        )}
 
         {/* Answer & Evidence Output Panel */}
         {result && (

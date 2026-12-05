@@ -315,3 +315,37 @@ def test_request_cost_and_latency_budget_caps_escalation(
         d_lat = r_lat.json()
         assert d_lat["route"] == "fast"
         assert d_lat["budget_capped"] is True
+
+
+def test_infer_stream_sse_events_order(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+
+    test_db = tmp_path / "stream_sse.db"
+    monkeypatch.setattr(database, "settings", replace(settings, db_path=test_db))
+
+    events: list[tuple[str, dict]] = []
+    with TestClient(app) as client:
+        with client.stream(
+            "POST",
+            "/api/infer/stream",
+            json={"query": "What is the capital of France?", "force_simulation": True},
+        ) as resp:
+            assert resp.status_code == 200
+            current_event = "message"
+            for line in resp.iter_lines():
+                if line.startswith("event:"):
+                    current_event = line.split(":", 1)[1].strip()
+                elif line.startswith("data:"):
+                    payload = json.loads(line.split(":", 1)[1].strip())
+                    events.append((current_event, payload))
+
+    event_names = [e[0] for e in events]
+    assert "step" in event_names
+    assert "token" in event_names
+    assert event_names[-1] == "result"
+    first_step_idx = event_names.index("step")
+    result_idx = event_names.index("result")
+    assert first_step_idx < result_idx
+    assert events[-1][1]["route"] == "fast"
