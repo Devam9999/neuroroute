@@ -26,6 +26,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
+import { HeroSection } from "@/components/HeroSection";
 import { PathwayGraph } from "@/components/PathwayGraph";
 import { TelemetryCharts } from "@/components/TelemetryCharts";
 import {
@@ -238,6 +239,7 @@ export default function NeuroRouteDashboard() {
   const [wakingTimedOut, setWakingTimedOut] = useState<boolean>(false);
   const [retryAction, setRetryAction] = useState<(() => void) | null>(null);
   const [howItWorksOpen, setHowItWorksOpen] = useState<boolean>(false);
+  const [introHidden, setIntroHidden] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [policyError, setPolicyError] = useState<string | null>(null);
   const offlineSinceRef = useRef<number | null>(null);
@@ -296,6 +298,12 @@ export default function NeuroRouteDashboard() {
 
   useEffect(() => {
     setSessionId(getOrCreateSessionId());
+    if (
+      typeof window !== "undefined" &&
+      window.localStorage.getItem("neuroroute_intro_hidden") === "1"
+    ) {
+      setIntroHidden(true);
+    }
     offlineSinceRef.current = Date.now();
     void loadInitialData();
     const traceParam =
@@ -583,6 +591,18 @@ export default function NeuroRouteDashboard() {
           <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] tabular-nums">
             <button
               type="button"
+              onClick={() => {
+                setIntroHidden(false);
+                if (typeof window !== "undefined") {
+                  window.localStorage.removeItem("neuroroute_intro_hidden");
+                }
+              }}
+              className="rounded-md border border-zinc-800 bg-[#111113] px-2.5 py-1 font-sans text-xs font-medium text-zinc-300 transition hover:border-zinc-600 hover:text-zinc-100"
+            >
+              What is this?
+            </button>
+            <button
+              type="button"
               onClick={() => setHowItWorksOpen(true)}
               className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-[#111113] px-2.5 py-1 font-sans text-xs font-medium text-zinc-300 transition hover:border-zinc-600 hover:text-zinc-100"
             >
@@ -661,6 +681,22 @@ export default function NeuroRouteDashboard() {
       </header>
 
       <main className="mx-auto max-w-6xl space-y-4 px-4 py-5">
+        <HeroSection
+          collapsed={introHidden}
+          onDismiss={() => {
+            setIntroHidden(true);
+            if (typeof window !== "undefined") {
+              window.localStorage.setItem("neuroroute_intro_hidden", "1");
+            }
+          }}
+          onExpand={() => {
+            setIntroHidden(false);
+            if (typeof window !== "undefined") {
+              window.localStorage.removeItem("neuroroute_intro_hidden");
+            }
+          }}
+        />
+
         {/* Query Composer & Controls */}
         <section className="space-y-3.5 rounded-xl border border-zinc-800/90 bg-[#111113] p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]">
           <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
