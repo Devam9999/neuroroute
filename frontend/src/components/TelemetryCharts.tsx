@@ -284,11 +284,6 @@ export function TelemetryCharts({
             <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 font-mono text-[11px] tabular-nums text-emerald-300">
               cache hits: {telemetry?.cache_hits ?? 0}
             </span>
-            {benchmark?.accuracy_pct !== undefined && (
-              <span className="rounded-md border border-sky-500/30 bg-sky-500/10 px-2.5 py-1 font-mono text-[11px] tabular-nums text-sky-300">
-                accuracy: {benchmark.accuracy_pct.toFixed(1)}%
-              </span>
-            )}
             {onResetPolicy && (
               <>
                 <input
@@ -477,58 +472,98 @@ export function TelemetryCharts({
             </div>
           </div>
 
-          <div className="max-h-56 overflow-auto rounded-md border border-zinc-800/80">
+          {/* Category Summary Row */}
+          {(() => {
+            const catMap = new Map<string, { passed: number; total: number }>();
+            for (const item of benchmark.results) {
+              const cur = catMap.get(item.category) ?? { passed: 0, total: 0 };
+              cur.total += 1;
+              if (item.passed !== false) cur.passed += 1;
+              catMap.set(item.category, cur);
+            }
+            return (
+              <div className="flex flex-wrap gap-1.5 font-mono text-[11px] tabular-nums">
+                {Array.from(catMap.entries()).map(([cat, stats]) => {
+                  const hasFail = stats.passed < stats.total;
+                  return (
+                    <span
+                      key={cat}
+                      className={`rounded-md border px-2 py-0.5 ${
+                        hasFail
+                          ? "border-rose-500/45 bg-rose-500/15 text-rose-300"
+                          : "border-zinc-800 bg-zinc-900 text-zinc-300"
+                      }`}
+                    >
+                      {cat} {stats.passed}/{stats.total}
+                    </span>
+                  );
+                })}
+              </div>
+            );
+          })()}
+
+          <div className="overflow-x-auto rounded-md border border-zinc-800/80">
             <table className="w-full text-left text-[11px]">
-              <thead className="sticky top-0 bg-zinc-900 text-zinc-400">
+              <thead className="bg-zinc-900 text-zinc-400">
                 <tr>
                   <th className="px-2.5 py-1.5 font-medium">Category</th>
                   <th className="px-2.5 py-1.5 font-medium">Query</th>
-                  <th className="px-2.5 py-1.5 font-medium">Route</th>
+                  <th className="px-2.5 py-1.5 font-medium">Initial → Final Route</th>
                   <th className="px-2.5 py-1.5 font-medium">Check</th>
                   <th className="px-2.5 py-1.5 font-medium">Latency</th>
                   <th className="px-2.5 py-1.5 font-medium">Saved</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-800/60 tabular-nums">
-                {benchmark.results.map((item, idx) => (
-                  <tr key={idx} className="hover:bg-zinc-900/60">
-                    <td className="px-2.5 py-1.5 font-mono text-zinc-400">
-                      {item.category}
-                    </td>
-                    <td className="max-w-xs truncate px-2.5 py-1.5 text-zinc-200">
-                      {item.query}
-                    </td>
-                    <td className="px-2.5 py-1.5 font-mono">
-                      <span
-                        className={
-                          item.escalated ? "text-amber-300" : "text-sky-300"
-                        }
-                      >
-                        {item.escalated
-                          ? `${item.initial_route}→${item.route}`
-                          : item.route}
-                      </span>
-                    </td>
-                    <td className="px-2.5 py-1.5 font-mono">
-                      <span
-                        className={
-                          item.passed ? "text-emerald-300" : "text-rose-300"
-                        }
-                      >
-                        {item.passed ? "PASS" : "FAIL"}
-                      </span>
-                    </td>
-                    <td className="px-2.5 py-1.5 font-mono text-zinc-300">
-                      {item.neuroroute_latency_ms.toFixed(0)} ms
-                    </td>
-                    <td className="px-2.5 py-1.5 font-mono text-emerald-300">
-                      {item.cost_saved_pct.toFixed(1)}%
-                    </td>
-                  </tr>
-                ))}
+                {benchmark.results.map((item, idx) => {
+                  const failed = item.passed === false;
+                  return (
+                    <tr
+                      key={idx}
+                      className={`hover:bg-zinc-900/60 ${
+                        failed ? "border-l-2 border-l-rose-500" : ""
+                      }`}
+                    >
+                      <td className="px-2.5 py-1.5 font-mono text-zinc-400">
+                        {item.category}
+                      </td>
+                      <td className="max-w-xs truncate px-2.5 py-1.5 text-zinc-200">
+                        {item.query}
+                      </td>
+                      <td className="px-2.5 py-1.5 font-mono">
+                        <span
+                          className={
+                            item.escalated ? "text-amber-300" : "text-sky-300"
+                          }
+                        >
+                          {item.initial_route} → {item.route}
+                        </span>
+                      </td>
+                      <td className="px-2.5 py-1.5 font-mono">
+                        <span
+                          title={item.check_detail || undefined}
+                          className={
+                            failed ? "text-rose-300" : "text-emerald-300"
+                          }
+                        >
+                          {failed ? "FAIL" : "PASS"}
+                        </span>
+                      </td>
+                      <td className="px-2.5 py-1.5 font-mono text-zinc-300">
+                        {item.neuroroute_latency_ms.toFixed(0)} ms
+                      </td>
+                      <td className="px-2.5 py-1.5 font-mono text-emerald-300">
+                        {item.cost_saved_pct.toFixed(1)}%
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
+          <p className="text-[11px] text-zinc-400">
+            Benchmark runs are isolated: no cache, no policy learning, and not added to Recent Traces.
+          </p>
         </div>
       )}
 
