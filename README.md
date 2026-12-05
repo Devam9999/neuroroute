@@ -125,3 +125,16 @@ Screenshots are saved to `frontend/e2e/screenshots/`.
 - **Single-Instance Persistence & Rate Limiting:** SQLite (`neuroroute.db`) and `slowapi`'s in-memory limiter are designed for a single backend instance (e.g., Render single web service with persistent disk), not horizontal multi-worker scaling.
 - **In-Memory TF-IDF RAG:** Retrieval operates over local `backend/data/docs/*.md` chunks in memory; large corpora would require an external vector index.
 - **Modeled Baseline Savings:** Fixed Heavy baseline comparisons use modeled latency/pricing constants from `backend/pricing.py` rather than running a second live heavy call on every request.
+
+---
+
+## Demo day
+
+Pre-judging checklist:
+
+- [ ] Open the live site 5 minutes before judging to wake Render (or keep it warm with an uptime pinger).
+- [ ] The header pill shows `OK · live`.
+- [ ] `"Who wrote Hamlet?"` returns a real answer, with no simulation banner.
+- [ ] Click **Reset Policy**, then **Run Benchmark**: 100% accuracy.
+- [ ] Run the 4 presets once each so telemetry has data.
+- [ ] Do a hard refresh in a private window to check the cold-load experience.
