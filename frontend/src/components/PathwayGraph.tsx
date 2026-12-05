@@ -1,9 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertTriangle,
-  ArrowRight,
   CheckCircle2,
   Cpu,
   Gauge,
@@ -11,7 +10,7 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
-import type { InferResponse, StepTrace } from "@/types/neuroroute";
+import type { InferResponse, RoutePath, StepTrace } from "@/types/neuroroute";
 
 interface PathwayGraphProps {
   result: InferResponse | null;
@@ -23,7 +22,7 @@ interface StageNode {
   label: string;
   subtitle: string;
   icon: typeof Cpu;
-  matchSteps: (steps: StepTrace[], res: InferResponse) => StepTrace[];
+  matchSteps: (steps: StepTrace[]) => StepTrace[];
   isActive: (res: InferResponse) => boolean;
   isEscalated?: (res: InferResponse) => boolean;
 }
@@ -32,24 +31,25 @@ const STAGES: StageNode[] = [
   {
     id: "input",
     label: "Input",
-    subtitle: "Query & Budget",
+    subtitle: "Query & Cache",
     icon: MessageSquare,
-    matchSteps: (steps) => steps.filter((s) => s.node_type === "input"),
+    matchSteps: (steps) =>
+      steps.filter((s) => s.node_type === "input" || s.node_type === "cache"),
     isActive: () => true,
   },
   {
     id: "estimator",
-    label: "Complexity Estimator",
-    subtitle: "Score & Risk",
+    label: "Estimator",
+    subtitle: "Complexity & Policy",
     icon: Gauge,
     matchSteps: (steps) =>
       steps.filter((s) => s.node_type === "estimator" || s.node_type === "planner"),
-    isActive: () => true,
+    isActive: (res) => !res.cache_hit,
   },
   {
     id: "pathway",
     label: "Pathway / Tools",
-    subtitle: "Model + RAG / Sandbox",
+    subtitle: "Model + RAG / AST",
     icon: Cpu,
     matchSteps: (steps) =>
       steps.filter(
@@ -58,15 +58,16 @@ const STAGES: StageNode[] = [
           s.node_type === "rag" ||
           s.node_type === "tool"
       ),
-    isActive: () => true,
+    isActive: (res) => !res.cache_hit,
   },
   {
     id: "confidence",
-    label: "Confidence Check",
+    label: "Confidence Gate",
     subtitle: "Threshold ≥ 0.75",
     icon: Sparkles,
-    matchSteps: (steps) => steps.filter((s) => s.node_type === "confidence"),
-    isActive: () => true,
+    matchSteps: (steps) =>
+      steps.filter((s) => s.node_type === "confidence" || s.node_type === "gate"),
+    isActive: (res) => !res.cache_hit,
     isEscalated: (res) => res.escalated,
   },
   {
@@ -78,103 +79,182 @@ const STAGES: StageNode[] = [
       steps.filter(
         (s) => s.node_type === "escalation" || s.node_type === "verifier"
       ),
-    isActive: (res) => res.escalated || res.route === "high_risk",
+    isActive: (res) =>
+      !res.cache_hit && (res.escalated || res.route === "high_risk"),
     isEscalated: (res) => res.escalated,
   },
   {
     id: "output",
     label: "Output",
-    subtitle: "Final Response",
+    subtitle: "Response & Trace",
     icon: CheckCircle2,
-    matchSteps: (steps) => steps.filter((s) => s.node_type === "output"),
+    matchSteps: (steps) =>
+      steps.filter((s) => s.node_type === "output" || s.node_type === "cache"),
     isActive: () => true,
   },
 ];
 
+function tierAccent(route: RoutePath, escalated: boolean) {
+  if (escalated) {
+    return {
+      card: "border-amber-500/50 bg-amber-500/[0.08] text-amber-100",
+      stroke: "#f59e0b",
+      badge: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+    };
+  }
+  if (route === "fast") {
+    return {
+      card: "border-emerald-500/45 bg-emerald-500/[0.07] text-emerald-100",
+      stroke: "#10b981",
+      badge: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+    };
+  }
+  if (route === "moderate") {
+    return {
+      card: "border-sky-500/45 bg-sky-500/[0.07] text-sky-100",
+      stroke: "#0ea5e9",
+      badge: "bg-sky-500/15 text-sky-300 border-sky-500/30",
+    };
+  }
+  return {
+    card: "border-violet-500/45 bg-violet-500/[0.08] text-violet-100",
+    stroke: "#8b5cf6",
+    badge: "bg-violet-500/15 text-violet-300 border-violet-500/30",
+  };
+}
+
 export function PathwayGraph({ result, loading }: PathwayGraphProps) {
   const [selectedStageId, setSelectedStageId] = useState<string>("pathway");
+  const [playbackIdx, setPlaybackIdx] = useState<number>(STAGES.length - 1);
 
-  const activeStage =
-    STAGES.find((s) => s.id === selectedStageId) ?? STAGES[2];
-  const matchedSteps = result ? activeStage.matchSteps(result.steps, result) : [];
+  useEffect(() => {
+    if (!result) {
+      setPlaybackIdx(-1);
+      return;
+    }
+    setPlaybackIdx(0);
+    let step = 0;
+    const timer = window.setInterval(() => {
+      step += 1;
+      setPlaybackIdx(step);
+      if (step >= STAGES.length - 1) {
+        window.clearInterval(timer);
+      }
+    }, 120);
+    return () => window.clearInterval(timer);
+  }, [result?.trace_id]);
+
+  const activeStage = STAGES.find((s) => s.id === selectedStageId) ?? STAGES[2];
+  const matchedSteps = result ? activeStage.matchSteps(result.steps) : [];
 
   return (
-    <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
-            Live Execution Pathway Graph
+    <section className="rounded-xl border border-zinc-800/90 bg-[#111113] p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]">
+      <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+            Execution Pathway
           </h2>
           {loading && (
-            <span className="rounded-full bg-cyan-500/15 px-2.5 py-0.5 text-xs font-medium text-cyan-300">
-              Executing…
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-500/30 bg-sky-500/10 px-2.5 py-0.5 font-mono text-[11px] text-sky-300">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-sky-400" />
+              routing…
+            </span>
+          )}
+          {result?.cache_hit && (
+            <span className="rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[11px] font-medium text-emerald-300">
+              CACHE HIT · 0 TOKENS
             </span>
           )}
         </div>
+
         {result?.escalated && (
-          <div className="flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/15 px-3 py-1 text-xs font-medium text-amber-300">
+          <div className="flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/15 px-3 py-0.5 text-xs font-medium text-amber-300 tabular-nums">
             <AlertTriangle className="h-3.5 w-3.5" />
             <span>
-              Escalated ({result.initial_route} → {result.route}) · confidence{" "}
+              Escalated {result.initial_route} → {result.route} · conf{" "}
               {result.confidence.toFixed(2)} &lt; 0.75
             </span>
           </div>
         )}
       </div>
 
-      {/* 6-node horizontal flow */}
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-6">
+      {/* 6-node horizontal pipeline with SVG connectors */}
+      <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:gap-0">
         {STAGES.map((stage, idx) => {
           const Icon = stage.icon;
-          const active = result ? stage.isActive(result) : false;
-          const escalated = result && stage.isEscalated ? stage.isEscalated(result) : false;
-          const stageSteps = result ? stage.matchSteps(result.steps, result) : [];
+          const reached = result ? idx <= playbackIdx : false;
+          const active = result ? stage.isActive(result) && reached : false;
+          const skipped = result ? !stage.isActive(result) : false;
+          const escalated =
+            result && stage.isEscalated ? stage.isEscalated(result) && reached : false;
+          const stageSteps = result ? stage.matchSteps(result.steps) : [];
           const stageLatency = stageSteps.reduce((acc, s) => acc + s.latency_ms, 0);
           const isSelected = selectedStageId === stage.id;
+          const accent = result
+            ? tierAccent(result.route, escalated)
+            : { card: "", stroke: "#3f3f46", badge: "" };
 
-          let cardStyle =
-            "border-slate-800 bg-slate-950/60 text-slate-400";
+          let cardClass =
+            "border-zinc-800/80 bg-[#09090B]/80 text-zinc-400";
           if (result) {
-            if (escalated) {
-              cardStyle =
-                "border-amber-500/60 bg-amber-500/10 text-amber-200";
+            if (skipped) {
+              cardClass =
+                "border-zinc-800/50 bg-zinc-950/30 text-zinc-600 opacity-45";
             } else if (active) {
-              cardStyle =
-                "border-emerald-500/50 bg-emerald-500/10 text-emerald-100";
-            } else {
-              cardStyle =
-                "border-slate-800/70 bg-slate-950/30 text-slate-500 opacity-60";
+              cardClass = accent.card;
             }
           }
 
           return (
-            <div key={stage.id} className="relative flex items-center gap-2">
+            <div key={stage.id} className="flex flex-1 items-center">
               <button
                 type="button"
                 onClick={() => setSelectedStageId(stage.id)}
-                className={`w-full rounded-lg border p-3 text-left transition ${cardStyle} ${
-                  isSelected ? "ring-2 ring-cyan-400/70" : "hover:border-slate-600"
+                className={`w-full rounded-lg border p-3 text-left transition-all ${cardClass} ${
+                  isSelected
+                    ? "ring-1 ring-zinc-300/70 shadow-sm"
+                    : "hover:border-zinc-600"
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <Icon className="h-4 w-4 shrink-0" />
-                  <span className="text-[11px] font-mono opacity-80">
-                    {result && stageSteps.length > 0
-                      ? `${stageLatency.toFixed(1)} ms`
-                      : active || !result
-                        ? "—"
-                        : "skipped"}
+                  <Icon className="h-3.5 w-3.5 shrink-0" />
+                  <span className="font-mono text-[11px] tabular-nums opacity-85">
+                    {result && !skipped && stageSteps.length > 0
+                      ? `${stageLatency.toFixed(1)}ms`
+                      : skipped
+                        ? "skip"
+                        : "—"}
                   </span>
                 </div>
-                <div className="mt-2 text-xs font-semibold leading-tight">
+                <div className="mt-2 text-xs font-semibold leading-tight tracking-tight">
                   {stage.label}
                 </div>
-                <div className="mt-0.5 text-[11px] opacity-75">
+                <div className="mt-0.5 text-[11px] opacity-70">
                   {stage.subtitle}
                 </div>
               </button>
+
               {idx < STAGES.length - 1 && (
-                <ArrowRight className="hidden h-4 w-4 shrink-0 text-slate-600 lg:block" />
+                <div className="hidden h-6 w-6 shrink-0 items-center justify-center lg:flex">
+                  <svg
+                    viewBox="0 0 24 12"
+                    className="h-3 w-6 overflow-visible"
+                    aria-hidden="true"
+                  >
+                    <line
+                      x1="0"
+                      y1="6"
+                      x2="24"
+                      y2="6"
+                      stroke={active ? accent.stroke : "#27272a"}
+                      strokeWidth="1.5"
+                      className={active ? "animate-dash-flow" : ""}
+                    />
+                    {active && (
+                      <circle cx="18" cy="6" r="2.2" fill={accent.stroke} />
+                    )}
+                  </svg>
+                </div>
               )}
             </div>
           );
@@ -182,56 +262,60 @@ export function PathwayGraph({ result, loading }: PathwayGraphProps) {
       </div>
 
       {/* Execution Inspector */}
-      <div className="mt-4 rounded-lg border border-slate-800 bg-slate-950/70 p-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
-          <span className="text-xs font-semibold text-slate-300">
-            Execution Inspector — {activeStage.label}
+      <div className="mt-3.5 rounded-lg border border-zinc-800/80 bg-[#09090B]/90 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800/80 pb-2">
+          <span className="text-xs font-medium text-zinc-200">
+            Inspector · <span className="text-zinc-400">{activeStage.label}</span>
           </span>
-          <span className="text-[11px] text-slate-400">
-            Click any node above to inspect step latency, tokens, and cost
+          <span className="text-[11px] text-zinc-500">
+            Select any node to inspect step latency, tokens &amp; cost
           </span>
         </div>
 
         {!result ? (
-          <p className="mt-2 text-xs text-slate-500">
-            Run an inference query or select a preset to inspect live node execution.
+          <p className="mt-2.5 text-xs text-zinc-500">
+            Run an inference query or choose a preset to watch node-by-node execution.
           </p>
         ) : matchedSteps.length === 0 ? (
-          <p className="mt-2 text-xs text-slate-500">
-            This stage was skipped for the{" "}
-            <span className="font-mono text-slate-300">{result.route}</span>{" "}
-            pathway.
+          <p className="mt-2.5 text-xs text-zinc-500">
+            Skipped for{" "}
+            <span className="font-mono text-zinc-300">
+              {result.cache_hit ? "cache_hit" : result.route}
+            </span>
+            .
           </p>
         ) : (
-          <div className="mt-2 space-y-2">
+          <div className="mt-2.5 space-y-1.5">
             {matchedSteps.map((step) => (
               <div
                 key={step.step_id}
-                className="flex flex-col gap-1 rounded border border-slate-800/80 bg-slate-900/60 p-2.5 text-xs sm:flex-row sm:items-center sm:justify-between"
+                className="flex flex-col gap-1.5 rounded-md border border-zinc-800/70 bg-[#111113] px-3 py-2 text-xs sm:flex-row sm:items-center sm:justify-between"
               >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-medium text-slate-100">
-                      {step.name}
-                    </span>
-                    <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium text-zinc-100">{step.name}</span>
+                    <span className="rounded bg-zinc-800/90 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
                       {step.tier}
                     </span>
                     <span
                       className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
                         step.status === "escalated"
-                          ? "bg-amber-500/20 text-amber-300"
+                          ? "bg-amber-500/15 text-amber-300"
                           : "bg-emerald-500/15 text-emerald-300"
                       }`}
                     >
                       {step.status}
                     </span>
                   </div>
-                  <p className="mt-1 text-slate-400">{step.detail}</p>
+                  <p className="mt-0.5 truncate text-[11px] text-zinc-400">
+                    {step.detail}
+                  </p>
                 </div>
-                <div className="flex shrink-0 items-center gap-3 font-mono text-[11px] text-slate-300">
+                <div className="flex shrink-0 items-center gap-3 font-mono text-[11px] text-zinc-300 tabular-nums">
                   <span>{step.latency_ms.toFixed(1)} ms</span>
+                  <span className="text-zinc-500">·</span>
                   <span>{step.tokens_used} tok</span>
+                  <span className="text-zinc-500">·</span>
                   <span>${step.cost_usd.toFixed(6)}</span>
                 </div>
               </div>

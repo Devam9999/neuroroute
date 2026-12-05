@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "NeuroRoute — Self-Optimizing AI Inference",
+  title: "NeuroRoute — AI Systems Observability Console",
   description:
-    "Dynamic complexity routing, confidence escalation, and cost/latency telemetry for AI inference.",
+    "Self-optimizing AI inference routing, confidence-gated escalation, and baseline telemetry.",
 };
 
 export default function RootLayout({
@@ -14,7 +14,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className="dark">
-      <body className="min-h-screen bg-slate-950 text-slate-100 antialiased">
+      <body className="min-h-screen bg-[#09090B] text-zinc-100 antialiased selection:bg-emerald-500/20 selection:text-emerald-200">
         {children}
       </body>
     </html>

@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import { RotateCcw } from "lucide-react";
 import type { BenchmarkResponse, TelemetryResponse } from "@/types/neuroroute";
 
 interface TelemetryChartsProps {
@@ -9,7 +11,9 @@ interface TelemetryChartsProps {
   resettingPolicy?: boolean;
 }
 
-function ComparisonBar({
+type TraceFilter = "all" | "fast" | "moderate" | "high_risk" | "escalated";
+
+function StackedComparisonBar({
   label,
   neuroLabel,
   fixedLabel,
@@ -22,45 +26,49 @@ function ComparisonBar({
   neuroPct: number;
   savedPct: number;
 }) {
-  const clamped = Math.max(4, Math.min(100, neuroPct));
+  const neuroWidth = Math.max(4, Math.min(100, neuroPct));
+  const savedWidth = Math.max(0, 100 - neuroWidth);
+
   return (
-    <div className="space-y-2 rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+    <div className="space-y-2 rounded-lg border border-zinc-800/90 bg-[#09090B]/80 p-3.5">
       <div className="flex items-center justify-between text-xs">
-        <span className="font-semibold text-slate-200">{label}</span>
+        <span className="font-medium text-zinc-200">{label}</span>
         <span
-          className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold ${
+          className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums ${
             savedPct >= 0
               ? "bg-emerald-500/15 text-emerald-300"
               : "bg-amber-500/15 text-amber-300"
           }`}
         >
           {savedPct >= 0
-            ? `${savedPct.toFixed(1)}% saved`
-            : `${Math.abs(savedPct).toFixed(1)}% slower (verified)`}
+            ? `-${savedPct.toFixed(1)}% vs fixed`
+            : `+${Math.abs(savedPct).toFixed(1)}% slower (verified)`}
         </span>
       </div>
-      <div className="space-y-1.5 text-[11px]">
-        <div>
-          <div className="mb-1 flex justify-between text-slate-300">
-            <span>NeuroRoute</span>
-            <span className="font-mono">{neuroLabel}</span>
-          </div>
-          <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
-            <div
-              className="h-full rounded-full bg-cyan-400 transition-all"
-              style={{ width: `${clamped}%` }}
-            />
-          </div>
-        </div>
-        <div>
-          <div className="mb-1 flex justify-between text-slate-400">
-            <span>Fixed Heavy Baseline</span>
-            <span className="font-mono">{fixedLabel}</span>
-          </div>
-          <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
-            <div className="h-full w-full rounded-full bg-slate-600" />
-          </div>
-        </div>
+
+      {/* Horizontal stacked bar: NeuroRoute share + Saved share */}
+      <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-zinc-800/80">
+        <div
+          className="h-full bg-sky-400 transition-all duration-300"
+          style={{ width: `${neuroWidth}%` }}
+          title={`NeuroRoute: ${neuroLabel}`}
+        />
+        {savedPct > 0 && (
+          <div
+            className="h-full bg-emerald-500/35 transition-all duration-300"
+            style={{ width: `${savedWidth}%` }}
+            title="Saved vs Fixed Heavy"
+          />
+        )}
+      </div>
+
+      <div className="flex items-center justify-between font-mono text-[11px] tabular-nums text-zinc-400">
+        <span>
+          NeuroRoute: <span className="text-zinc-200">{neuroLabel}</span>
+        </span>
+        <span>
+          Fixed Heavy: <span className="text-zinc-300">{fixedLabel}</span>
+        </span>
       </div>
     </div>
   );
@@ -72,6 +80,8 @@ export function TelemetryCharts({
   onResetPolicy,
   resettingPolicy = false,
 }: TelemetryChartsProps) {
+  const [traceFilter, setTraceFilter] = useState<TraceFilter>("all");
+
   const totalRequests = telemetry?.total_requests ?? 0;
   const routes = telemetry?.route_breakdown ?? {
     fast: 0,
@@ -85,102 +95,108 @@ export function TelemetryCharts({
       : 0;
   const neuroLatRatio = telemetry ? 100 - telemetry.latency_saved_pct : 0;
 
+  const filteredTraces = (telemetry?.recent_traces ?? []).filter((t) => {
+    if (traceFilter === "all") return true;
+    if (traceFilter === "escalated") return t.escalated;
+    return t.route === traceFilter;
+  });
+
   return (
-    <section className="space-y-4 rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <section className="space-y-4 rounded-xl border border-zinc-800/90 bg-[#111113] p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
-            Telemetry &amp; Fixed-Heavy Baseline Savings
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+            Executive Telemetry &amp; Baseline Savings
           </h2>
-          <p className="mt-0.5 text-[11px] text-slate-400">
-            Note: Individual <span className="font-mono text-amber-300">high_risk</span> queries can show negative latency savings (slower than a single heavy baseline because they run sandbox + deep reasoning + verification for higher reliability), while overall mixed-workload routing saves latency and cost.
+          <p className="mt-0.5 text-[11px] text-zinc-500">
+            Individual <span className="font-mono text-violet-300">high_risk</span> queries can run slower than a single heavy pass due to AST sandbox + verifier checks, while mixed workloads save cost &amp; latency overall.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2 text-xs">
-          <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-emerald-300">
-            fast: {routes.fast ?? 0}
+        <div className="flex flex-wrap gap-1.5 font-mono text-[11px] tabular-nums">
+          <span className="rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-emerald-300">
+            fast {routes.fast ?? 0}
           </span>
-          <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-cyan-300">
-            moderate: {routes.moderate ?? 0}
+          <span className="rounded-md border border-sky-500/25 bg-sky-500/10 px-2 py-0.5 text-sky-300">
+            moderate {routes.moderate ?? 0}
           </span>
-          <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-amber-300">
-            high_risk: {routes.high_risk ?? 0}
+          <span className="rounded-md border border-violet-500/25 bg-violet-500/10 px-2 py-0.5 text-violet-300">
+            high_risk {routes.high_risk ?? 0}
           </span>
         </div>
       </div>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-        <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
-          <div className="text-[11px] text-slate-400">Total Requests</div>
-          <div className="mt-1 font-mono text-lg font-semibold text-slate-100">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+        <div className="rounded-lg border border-zinc-800/80 bg-[#09090B]/80 p-3">
+          <div className="text-[11px] text-zinc-500">Requests</div>
+          <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-zinc-100">
             {totalRequests}
           </div>
         </div>
-        <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
-          <div className="text-[11px] text-slate-400">Avg Latency</div>
-          <div className="mt-1 font-mono text-lg font-semibold text-cyan-300">
+        <div className="rounded-lg border border-zinc-800/80 bg-[#09090B]/80 p-3">
+          <div className="text-[11px] text-zinc-500">Avg Latency</div>
+          <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-sky-300">
             {(telemetry?.avg_latency_ms ?? 0).toFixed(1)} ms
           </div>
         </div>
-        <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
-          <div className="text-[11px] text-slate-400">Cost Saved</div>
-          <div className="mt-1 font-mono text-lg font-semibold text-emerald-300">
+        <div className="rounded-lg border border-zinc-800/80 bg-[#09090B]/80 p-3">
+          <div className="text-[11px] text-zinc-500">Cost Saved</div>
+          <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-emerald-300">
             {(telemetry?.cost_saved_pct ?? 0).toFixed(1)}%
           </div>
         </div>
-        <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
-          <div className="text-[11px] text-slate-400">Latency Saved</div>
-          <div className="mt-1 font-mono text-lg font-semibold text-emerald-300">
+        <div className="rounded-lg border border-zinc-800/80 bg-[#09090B]/80 p-3">
+          <div className="text-[11px] text-zinc-500">Latency Saved</div>
+          <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-emerald-300">
             {(telemetry?.latency_saved_pct ?? 0).toFixed(1)}%
           </div>
         </div>
-        <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
-          <div className="text-[11px] text-slate-400">Escalation Rate</div>
-          <div className="mt-1 font-mono text-lg font-semibold text-amber-300">
+        <div className="rounded-lg border border-zinc-800/80 bg-[#09090B]/80 p-3">
+          <div className="text-[11px] text-zinc-500">Escalation Rate</div>
+          <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-amber-300">
             {(telemetry?.escalation_rate ?? 0).toFixed(1)}%
           </div>
         </div>
       </div>
 
-      {/* Telemetry Progress-Bar Comparisons */}
+      {/* Stacked Comparison Bars */}
       {totalRequests > 0 && telemetry && (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <ComparisonBar
-            label="Cumulative Inference Cost"
+          <StackedComparisonBar
+            label="Cumulative Cost"
             neuroLabel={`$${telemetry.total_cost_usd.toFixed(6)}`}
             fixedLabel={`$${telemetry.baseline_cost_usd.toFixed(6)}`}
             neuroPct={neuroCostRatio}
             savedPct={telemetry.cost_saved_pct}
           />
-          <ComparisonBar
-            label="Latency vs Fixed Heavy"
-            neuroLabel={`${telemetry.avg_latency_ms.toFixed(1)} ms avg`}
-            fixedLabel="2500.0 ms fixed"
+          <StackedComparisonBar
+            label="Average Latency"
+            neuroLabel={`${telemetry.avg_latency_ms.toFixed(1)} ms`}
+            fixedLabel="2500.0 ms"
             neuroPct={neuroLatRatio}
             savedPct={telemetry.latency_saved_pct}
           />
         </div>
       )}
 
-      {/* Self-Optimizing Policy & Cache Card */}
-      <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+      {/* Policy Adaptation Matrix */}
+      <div className="rounded-lg border border-zinc-800/90 bg-[#09090B]/80 p-3.5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-              Self-Optimizing Policy &amp; Cache
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+              Policy Adaptation Matrix
             </h3>
-            <p className="text-[11px] text-slate-400">
-              Auto-lowers threshold by 0.10 (floor 0.45) when runs ≥ 3 &amp; escalation &gt; 25%
+            <p className="text-[11px] text-zinc-500">
+              Dynamic threshold (0.45–0.75) lowers by 0.10 when runs ≥ 3 &amp; escalation &gt; 25%
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="rounded bg-cyan-500/15 px-2.5 py-1 font-mono text-cyan-300">
+            <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 font-mono text-[11px] tabular-nums text-emerald-300">
               cache hits: {telemetry?.cache_hits ?? 0}
             </span>
             {benchmark?.accuracy_pct !== undefined && (
-              <span className="rounded bg-emerald-500/15 px-2.5 py-1 font-mono text-emerald-300">
-                benchmark accuracy: {benchmark.accuracy_pct.toFixed(1)}%
+              <span className="rounded-md border border-sky-500/30 bg-sky-500/10 px-2.5 py-1 font-mono text-[11px] tabular-nums text-sky-300">
+                accuracy: {benchmark.accuracy_pct.toFixed(1)}%
               </span>
             )}
             {onResetPolicy && (
@@ -188,38 +204,57 @@ export function TelemetryCharts({
                 type="button"
                 onClick={onResetPolicy}
                 disabled={resettingPolicy}
-                className="rounded border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-200 transition hover:border-cyan-500/60 hover:bg-slate-700 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition hover:border-zinc-500 hover:bg-zinc-800 disabled:opacity-50"
               >
-                {resettingPolicy ? "Resetting…" : "Reset Learned Policy"}
+                <RotateCcw className="h-3 w-3" />
+                {resettingPolicy ? "Resetting…" : "Reset Policy"}
               </button>
             )}
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
           {(telemetry?.learned_policies ?? []).map((p) => {
             const adapted = p.dynamic_threshold < 0.75;
+            // Scale 0.45..0.75 -> 20%..100% bar fill
+            const barPct = Math.max(
+              15,
+              Math.min(100, ((p.dynamic_threshold - 0.4) / 0.35) * 100)
+            );
             return (
               <div
                 key={p.category}
-                className={`rounded border p-2 text-[11px] ${
+                className={`rounded-md border p-2.5 text-xs ${
                   adapted
-                    ? "border-amber-500/40 bg-amber-500/10"
-                    : "border-slate-800 bg-slate-900/60"
+                    ? "border-amber-500/40 bg-amber-500/[0.06]"
+                    : "border-zinc-800/80 bg-[#111113]"
                 }`}
               >
-                <div className="flex items-center justify-between font-mono">
-                  <span className="font-semibold text-slate-200">
+                <div className="flex items-center justify-between font-mono text-[11px]">
+                  <span className="font-semibold text-zinc-200">
                     {p.category}
                   </span>
                   <span
-                    className={adapted ? "text-amber-300" : "text-cyan-300"}
+                    className={`tabular-nums ${
+                      adapted ? "text-amber-300" : "text-zinc-300"
+                    }`}
                   >
-                    t={p.dynamic_threshold.toFixed(2)}
+                    {p.dynamic_threshold.toFixed(2)}
                   </span>
                 </div>
-                <div className="mt-1 text-slate-400">
-                  {p.total_runs} runs · {p.escalations} esc
+                <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+                  <div
+                    className={`h-full rounded-full transition-all ${
+                      adapted ? "bg-amber-400" : "bg-sky-400"
+                    }`}
+                    style={{ width: `${barPct}%` }}
+                  />
+                </div>
+                <div className="mt-2 flex items-center justify-between font-mono text-[10px] tabular-nums text-zinc-400">
+                  <span>{p.total_runs} runs</span>
+                  <span>
+                    {(p.escalation_rate * 100).toFixed(0)}% esc ({p.escalations})
+                  </span>
                 </div>
               </div>
             );
@@ -229,22 +264,22 @@ export function TelemetryCharts({
 
       {/* 15-Query Benchmark Suite Results */}
       {benchmark && (
-        <div className="space-y-3 rounded-lg border border-cyan-500/30 bg-slate-950/80 p-3">
+        <div className="space-y-3 rounded-lg border border-sky-500/30 bg-[#09090B]/90 p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-cyan-300">
-                15-Query Mixed Benchmark Results ({benchmark.execution_mode})
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-sky-300">
+                15-Query Mixed Benchmark ({benchmark.execution_mode})
               </h3>
-              <p className="text-[11px] text-slate-400">
-                Avg Latency: {benchmark.neuroroute_avg_latency_ms.toFixed(1)} ms vs{" "}
-                {benchmark.fixed_avg_latency_ms.toFixed(1)} ms fixed · Total Cost: $
+              <p className="font-mono text-[11px] tabular-nums text-zinc-400">
+                {benchmark.neuroroute_avg_latency_ms.toFixed(1)} ms vs{" "}
+                {benchmark.fixed_avg_latency_ms.toFixed(1)} ms fixed · $
                 {benchmark.neuroroute_total_cost_usd.toFixed(6)} vs $
                 {benchmark.fixed_total_cost_usd.toFixed(6)}
               </p>
             </div>
-            <div className="flex gap-2 font-mono text-xs">
+            <div className="flex flex-wrap gap-1.5 font-mono text-[11px] tabular-nums">
               {benchmark.accuracy_pct !== undefined && (
-                <span className="rounded bg-cyan-500/15 px-2.5 py-1 text-cyan-300">
+                <span className="rounded bg-sky-500/15 px-2.5 py-1 text-sky-300">
                   {benchmark.accuracy_pct.toFixed(1)}% accuracy
                 </span>
               )}
@@ -257,60 +292,31 @@ export function TelemetryCharts({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            <ComparisonBar
-              label="Benchmark Cost (15 Queries)"
-              neuroLabel={`$${benchmark.neuroroute_total_cost_usd.toFixed(6)}`}
-              fixedLabel={`$${benchmark.fixed_total_cost_usd.toFixed(6)}`}
-              neuroPct={
-                benchmark.fixed_total_cost_usd > 0
-                  ? (benchmark.neuroroute_total_cost_usd /
-                      benchmark.fixed_total_cost_usd) *
-                    100
-                  : 0
-              }
-              savedPct={benchmark.cost_saved_pct}
-            />
-            <ComparisonBar
-              label="Benchmark Avg Latency"
-              neuroLabel={`${benchmark.neuroroute_avg_latency_ms.toFixed(1)} ms`}
-              fixedLabel={`${benchmark.fixed_avg_latency_ms.toFixed(1)} ms`}
-              neuroPct={
-                benchmark.fixed_avg_latency_ms > 0
-                  ? (benchmark.neuroroute_avg_latency_ms /
-                      benchmark.fixed_avg_latency_ms) *
-                    100
-                  : 0
-              }
-              savedPct={benchmark.latency_saved_pct}
-            />
-          </div>
-
-          <div className="max-h-56 overflow-auto rounded border border-slate-800">
+          <div className="max-h-56 overflow-auto rounded-md border border-zinc-800/80">
             <table className="w-full text-left text-[11px]">
-              <thead className="sticky top-0 bg-slate-900 text-slate-400">
+              <thead className="sticky top-0 bg-zinc-900 text-zinc-400">
                 <tr>
-                  <th className="px-2.5 py-1.5">Category</th>
-                  <th className="px-2.5 py-1.5">Query</th>
-                  <th className="px-2.5 py-1.5">Route</th>
-                  <th className="px-2.5 py-1.5">Conf</th>
-                  <th className="px-2.5 py-1.5">Latency</th>
-                  <th className="px-2.5 py-1.5">Cost Saved</th>
+                  <th className="px-2.5 py-1.5 font-medium">Category</th>
+                  <th className="px-2.5 py-1.5 font-medium">Query</th>
+                  <th className="px-2.5 py-1.5 font-medium">Route</th>
+                  <th className="px-2.5 py-1.5 font-medium">Check</th>
+                  <th className="px-2.5 py-1.5 font-medium">Latency</th>
+                  <th className="px-2.5 py-1.5 font-medium">Saved</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/70">
+              <tbody className="divide-y divide-zinc-800/60 tabular-nums">
                 {benchmark.results.map((item, idx) => (
-                  <tr key={idx} className="hover:bg-slate-900/50">
-                    <td className="px-2.5 py-1.5 font-mono text-slate-300">
+                  <tr key={idx} className="hover:bg-zinc-900/60">
+                    <td className="px-2.5 py-1.5 font-mono text-zinc-400">
                       {item.category}
                     </td>
-                    <td className="max-w-xs truncate px-2.5 py-1.5 text-slate-200">
+                    <td className="max-w-xs truncate px-2.5 py-1.5 text-zinc-200">
                       {item.query}
                     </td>
                     <td className="px-2.5 py-1.5 font-mono">
                       <span
                         className={
-                          item.escalated ? "text-amber-300" : "text-cyan-300"
+                          item.escalated ? "text-amber-300" : "text-sky-300"
                         }
                       >
                         {item.escalated
@@ -318,10 +324,16 @@ export function TelemetryCharts({
                           : item.route}
                       </span>
                     </td>
-                    <td className="px-2.5 py-1.5 font-mono text-slate-300">
-                      {item.confidence.toFixed(2)}
+                    <td className="px-2.5 py-1.5 font-mono">
+                      <span
+                        className={
+                          item.passed ? "text-emerald-300" : "text-rose-300"
+                        }
+                      >
+                        {item.passed ? "PASS" : "FAIL"}
+                      </span>
                     </td>
-                    <td className="px-2.5 py-1.5 font-mono text-slate-300">
+                    <td className="px-2.5 py-1.5 font-mono text-zinc-300">
                       {item.neuroroute_latency_ms.toFixed(0)} ms
                     </td>
                     <td className="px-2.5 py-1.5 font-mono text-emerald-300">
@@ -335,43 +347,78 @@ export function TelemetryCharts({
         </div>
       )}
 
-      {/* Recent Traces */}
+      {/* Filterable Recent Traces */}
       {telemetry && telemetry.recent_traces.length > 0 && (
-        <div className="space-y-1.5">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-            Recent Persisted Traces ({telemetry.recent_traces.length})
-          </h3>
-          <div className="max-h-44 overflow-auto rounded-lg border border-slate-800">
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+              Recent Traces ({filteredTraces.length})
+            </h3>
+            <div className="flex flex-wrap gap-1 text-[11px]">
+              {(
+                [
+                  ["all", "All"],
+                  ["fast", "Fast"],
+                  ["moderate", "Moderate"],
+                  ["high_risk", "High-Risk"],
+                  ["escalated", "Escalated"],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setTraceFilter(key)}
+                  className={`rounded-md px-2 py-0.5 font-medium transition ${
+                    traceFilter === key
+                      ? "bg-zinc-200 text-zinc-950"
+                      : "border border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:text-zinc-200"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="max-h-48 overflow-auto rounded-lg border border-zinc-800/80">
             <table className="w-full text-left text-[11px]">
-              <thead className="sticky top-0 bg-slate-900 text-slate-400">
+              <thead className="sticky top-0 bg-zinc-900 text-zinc-400">
                 <tr>
-                  <th className="px-2.5 py-1.5">Query</th>
-                  <th className="px-2.5 py-1.5">Route</th>
-                  <th className="px-2.5 py-1.5">Conf</th>
-                  <th className="px-2.5 py-1.5">Latency</th>
-                  <th className="px-2.5 py-1.5">Cost</th>
+                  <th className="px-2.5 py-1.5 font-medium">Query</th>
+                  <th className="px-2.5 py-1.5 font-medium">Route</th>
+                  <th className="px-2.5 py-1.5 font-medium">Conf</th>
+                  <th className="px-2.5 py-1.5 font-medium">Latency</th>
+                  <th className="px-2.5 py-1.5 font-medium">Cost</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/70">
-                {telemetry.recent_traces.map((t) => (
-                  <tr key={t.id} className="hover:bg-slate-900/50">
-                    <td className="max-w-xs truncate px-2.5 py-1.5 text-slate-200">
+              <tbody className="divide-y divide-zinc-800/60 tabular-nums">
+                {filteredTraces.map((t) => (
+                  <tr key={t.id} className="hover:bg-zinc-900/50">
+                    <td className="max-w-xs truncate px-2.5 py-1.5 text-zinc-200">
                       {t.query}
                     </td>
                     <td className="px-2.5 py-1.5 font-mono">
                       <span
                         className={
-                          t.escalated ? "text-amber-300" : "text-cyan-300"
+                          t.cache_hit
+                            ? "text-emerald-300"
+                            : t.escalated
+                              ? "text-amber-300"
+                              : t.route === "high_risk"
+                                ? "text-violet-300"
+                                : t.route === "moderate"
+                                  ? "text-sky-300"
+                                  : "text-emerald-300"
                         }
                       >
                         {t.route}
-                        {t.escalated ? " (esc)" : ""}
+                        {t.cache_hit ? " (cache)" : t.escalated ? " (esc)" : ""}
                       </span>
                     </td>
-                    <td className="px-2.5 py-1.5 font-mono text-slate-300">
+                    <td className="px-2.5 py-1.5 font-mono text-zinc-300">
                       {t.confidence.toFixed(2)}
                     </td>
-                    <td className="px-2.5 py-1.5 font-mono text-slate-300">
+                    <td className="px-2.5 py-1.5 font-mono text-zinc-300">
                       {t.total_latency_ms.toFixed(1)} ms
                     </td>
                     <td className="px-2.5 py-1.5 font-mono text-emerald-300">
