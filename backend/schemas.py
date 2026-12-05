@@ -161,6 +161,16 @@ class PolicyHistoryResponse(BaseModel):
     history: list[PolicyHistoryEntry] = Field(default_factory=list)
 
 
+class RouterStatusResponse(BaseModel):
+    trained: bool
+    samples: int
+    accuracy_cv: float
+    confusion_matrix: list[list[int]]
+    labels: list[str] = Field(default_factory=lambda: ["fast", "moderate", "high_risk"])
+    version: str
+    trained_at: str | None = None
+
+
 class TelemetryResponse(BaseModel):
     total_requests: int
     cache_hits: int = 0

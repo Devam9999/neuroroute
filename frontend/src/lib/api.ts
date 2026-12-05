@@ -5,6 +5,7 @@ import type {
   InferResponse,
   PolicyHistoryResponse,
   PolicyResetResponse,
+  RouterStatusResponse,
   TelemetryResponse,
 } from "@/types/neuroroute";
 
@@ -91,4 +92,20 @@ export function fetchPolicyHistory(
   return apiFetch<PolicyHistoryResponse>(`/api/policy/history${qs}`, {
     cache: "no-store",
   });
+}
+
+export function fetchRouterStatus(): Promise<RouterStatusResponse> {
+  return apiFetch<RouterStatusResponse>("/api/router/status", {
+    cache: "no-store",
+  });
+}
+
+export function trainRouter(): Promise<RouterStatusResponse> {
+  return apiFetch<RouterStatusResponse>(
+    "/api/router/train",
+    {
+      method: "POST",
+    },
+    true
+  );
 }

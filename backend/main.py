@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 
-from fastapi import Body, FastAPI, Header, HTTPException, Request
+from fastapi import BackgroundTasks, Body, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -16,11 +16,13 @@ from config import settings
 from database import (
     check_db_ready,
     clear_query_cache,
+    count_non_cache_traces,
     get_telemetry,
     init_db,
     save_benchmark_run,
     save_trace,
 )
+from learned_router import get_router_status, train_router
 import llm_client as llm_client_mod
 from policy import get_policy_history, reset_policies
 from router import run_inference
@@ -33,6 +35,7 @@ from schemas import (
     InferResponse,
     PolicyHistoryResponse,
     PolicyResetResponse,
+    RouterStatusResponse,
     TelemetryResponse,
 )
 
@@ -120,10 +123,19 @@ def health_check(probe: bool = False) -> HealthResponse:
 
 @app.post("/api/infer", response_model=InferResponse, tags=["inference"])
 @limiter.limit(lambda: config_mod.settings.infer_rate)
-def infer(request: Request, payload: InferRequest) -> InferResponse:
+def infer(
+    request: Request,
+    payload: InferRequest,
+    background_tasks: BackgroundTasks,
+) -> InferResponse:
     """Run adaptive NeuroRoute inference with dynamic routing and confidence escalation."""
     result = run_inference(payload)
     save_trace(result)
+    if not result.cache_hit:
+        total_non_cache = count_non_cache_traces()
+        every = max(1, config_mod.settings.router_retrain_every)
+        if total_non_cache > 0 and total_non_cache % every == 0:
+            background_tasks.add_task(train_router)
     return result
 
 
@@ -156,6 +168,21 @@ def clear_cache(
     _require_admin(x_admin_key)
     cleared = clear_query_cache()
     return {"status": "ok", "cleared": cleared}
+
+
+@app.post("/api/router/train", response_model=RouterStatusResponse, tags=["router"])
+def router_train(
+    x_admin_key: str | None = Header(default=None, alias="X-Admin-Key"),
+) -> RouterStatusResponse:
+    """Train the multinomial LogisticRegression router on historical SQLite traces."""
+    _require_admin(x_admin_key)
+    return RouterStatusResponse(**train_router())
+
+
+@app.get("/api/router/status", response_model=RouterStatusResponse, tags=["router"])
+def router_status() -> RouterStatusResponse:
+    """Return learned router status, CV accuracy, and 3x3 confusion matrix."""
+    return RouterStatusResponse(**get_router_status())
 
 
 @app.post("/api/benchmark", response_model=BenchmarkResponse, tags=["benchmark"])

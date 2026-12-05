@@ -7,6 +7,7 @@ import re
 from config import settings
 from database import find_semantic_cache_hit, get_cached_payload, set_cached_payload
 from estimator import estimate_complexity
+from learned_router import predict_route
 from llm_client import llm_client
 from policy import (
     classify_query_category,
@@ -243,6 +244,14 @@ def run_inference(
             initial_route = "moderate"
             complexity.pathway = "moderate"
             complexity.signals.append(f"rag_precheck:{top_chunk.doc_id}")
+
+    if use_learned_policy:
+        learned_pred = predict_route(request.query)
+        if learned_pred is not None:
+            pred_route, pred_prob = learned_pred
+            initial_route = pred_route
+            complexity.pathway = pred_route
+            complexity.signals.append(f"learned_router:{pred_prob:.2f}")
 
     add_step(
         step_id="estimator",

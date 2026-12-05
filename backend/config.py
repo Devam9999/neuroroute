@@ -49,6 +49,7 @@ class Settings:
     semantic_cache_min_sim: float = float(
         os.getenv("SEMANTIC_CACHE_MIN_SIM", "0.92")
     )
+    router_retrain_every: int = int(os.getenv("ROUTER_RETRAIN_EVERY", "100"))
     cors_origins: tuple[str, ...] = tuple(
         origin.strip()
         for origin in os.getenv(

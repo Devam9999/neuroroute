@@ -6,15 +6,19 @@ import { getAdminKey, setAdminKey } from "@/lib/api";
 import type {
   BenchmarkResponse,
   PolicyHistoryEntry,
+  RouterStatusResponse,
   TelemetryResponse,
 } from "@/types/neuroroute";
 
 interface TelemetryChartsProps {
   telemetry: TelemetryResponse | null;
   policyHistory?: PolicyHistoryEntry[];
+  routerStatus?: RouterStatusResponse | null;
   benchmark: BenchmarkResponse | null;
   onResetPolicy?: () => void;
   resettingPolicy?: boolean;
+  onTrainRouter?: () => void;
+  trainingRouter?: boolean;
 }
 
 type TraceFilter = "all" | "fast" | "moderate" | "high_risk" | "escalated";
@@ -133,9 +137,12 @@ function PolicyStepSparkline({
 export function TelemetryCharts({
   telemetry,
   policyHistory = [],
+  routerStatus = null,
   benchmark,
   onResetPolicy,
   resettingPolicy = false,
+  onTrainRouter,
+  trainingRouter = false,
 }: TelemetryChartsProps) {
   const [traceFilter, setTraceFilter] = useState<TraceFilter>("all");
   const [adminKeyInput, setAdminKeyInput] = useState<string>("");
@@ -328,6 +335,74 @@ export function TelemetryCharts({
               </div>
             );
           })}
+        </div>
+      </div>
+
+      {/* Learned Router Card */}
+      <div className="rounded-lg border border-zinc-800/90 bg-[#09090B]/80 p-3.5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+              Router (LogisticRegression)
+            </h3>
+            <p className="font-mono text-[11px] tabular-nums text-zinc-500">
+              version: {routerStatus?.version ?? "none"} · samples:{" "}
+              {routerStatus?.samples ?? 0} · CV accuracy:{" "}
+              {((routerStatus?.accuracy_cv ?? 0) * 100).toFixed(1)}%
+            </p>
+          </div>
+          {onTrainRouter && (
+            <button
+              type="button"
+              onClick={onTrainRouter}
+              disabled={trainingRouter}
+              className="rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition hover:border-zinc-500 hover:bg-zinc-800 disabled:opacity-50"
+            >
+              {trainingRouter ? "Training…" : "Train Router"}
+            </button>
+          )}
+        </div>
+
+        <div className="overflow-x-auto rounded border border-zinc-800/80">
+          <table className="w-full text-left font-mono text-[11px] tabular-nums">
+            <thead className="bg-zinc-900 text-zinc-400">
+              <tr>
+                <th className="px-2.5 py-1.5 font-medium">Actual \ Pred</th>
+                {(routerStatus?.labels ?? ["fast", "moderate", "high_risk"]).map(
+                  (lbl) => (
+                    <th key={lbl} className="px-2.5 py-1.5 font-medium">
+                      {lbl}
+                    </th>
+                  )
+                )}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-zinc-800/60">
+              {(routerStatus?.labels ?? ["fast", "moderate", "high_risk"]).map(
+                (lbl, rIdx) => (
+                  <tr key={lbl}>
+                    <td className="px-2.5 py-1.5 font-semibold text-zinc-300">
+                      {lbl}
+                    </td>
+                    {(
+                      routerStatus?.confusion_matrix?.[rIdx] ?? [0, 0, 0]
+                    ).map((val, cIdx) => (
+                      <td
+                        key={cIdx}
+                        className={`px-2.5 py-1.5 ${
+                          rIdx === cIdx && val > 0
+                            ? "text-emerald-300"
+                            : "text-zinc-400"
+                        }`}
+                      >
+                        {val}
+                      </td>
+                    ))}
+                  </tr>
+                )
+              )}
+            </tbody>
+          </table>
         </div>
       </div>
 

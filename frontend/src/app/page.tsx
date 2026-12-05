@@ -18,10 +18,12 @@ import { TelemetryCharts } from "@/components/TelemetryCharts";
 import {
   fetchHealth,
   fetchPolicyHistory,
+  fetchRouterStatus,
   fetchTelemetry,
   resetPolicy,
   runBenchmark,
   runInference,
+  trainRouter,
 } from "@/lib/api";
 import type {
   BenchmarkResponse,
@@ -29,6 +31,7 @@ import type {
   InferResponse,
   PolicyHistoryEntry,
   RoutePath,
+  RouterStatusResponse,
   TelemetryResponse,
 } from "@/types/neuroroute";
 
@@ -79,24 +82,30 @@ export default function NeuroRouteDashboard() {
   const [inferLoading, setInferLoading] = useState(false);
   const [benchLoading, setBenchLoading] = useState(false);
   const [resettingPolicy, setResettingPolicy] = useState(false);
+  const [trainingRouter, setTrainingRouter] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<InferResponse | null>(null);
   const [telemetry, setTelemetry] = useState<TelemetryResponse | null>(null);
   const [policyHistory, setPolicyHistory] = useState<PolicyHistoryEntry[]>([]);
+  const [routerStatus, setRouterStatus] = useState<RouterStatusResponse | null>(
+    null
+  );
   const [benchmark, setBenchmark] = useState<BenchmarkResponse | null>(null);
   const [expandedDocs, setExpandedDocs] = useState<Record<string, boolean>>({});
 
   const loadInitialData = async () => {
     try {
-      const [h, t, ph] = await Promise.all([
+      const [h, t, ph, rs] = await Promise.all([
         fetchHealth(),
         fetchTelemetry(),
         fetchPolicyHistory(),
+        fetchRouterStatus(),
       ]);
       setHealth(h);
       setHealthError(null);
       setTelemetry(t);
       setPolicyHistory(ph.history);
+      setRouterStatus(rs);
     } catch (err) {
       setHealthError(
         err instanceof Error ? err.message : "Backend unreachable"
@@ -161,6 +170,19 @@ export default function NeuroRouteDashboard() {
       setError(err instanceof Error ? err.message : "Policy reset failed");
     } finally {
       setResettingPolicy(false);
+    }
+  };
+
+  const handleTrainRouter = async () => {
+    setTrainingRouter(true);
+    setError(null);
+    try {
+      const updated = await trainRouter();
+      setRouterStatus(updated);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Router training failed");
+    } finally {
+      setTrainingRouter(false);
     }
   };
 
@@ -484,9 +506,12 @@ export default function NeuroRouteDashboard() {
         <TelemetryCharts
           telemetry={telemetry}
           policyHistory={policyHistory}
+          routerStatus={routerStatus}
           benchmark={benchmark}
           onResetPolicy={handleResetPolicy}
           resettingPolicy={resettingPolicy}
+          onTrainRouter={handleTrainRouter}
+          trainingRouter={trainingRouter}
         />
       </main>
     </div>

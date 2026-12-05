@@ -68,6 +68,7 @@ def init_db(db_path: Path | None = None) -> None:
                 total_cost_usd REAL NOT NULL,
                 tokens_used INTEGER NOT NULL,
                 cache_hit INTEGER NOT NULL DEFAULT 0,
+                verified INTEGER NOT NULL DEFAULT 1,
                 steps_json TEXT NOT NULL,
                 baseline_json TEXT NOT NULL
             )
@@ -80,6 +81,10 @@ def init_db(db_path: Path | None = None) -> None:
         if "cache_hit" not in trace_cols:
             conn.execute(
                 "ALTER TABLE traces ADD COLUMN cache_hit INTEGER NOT NULL DEFAULT 0"
+            )
+        if "verified" not in trace_cols:
+            conn.execute(
+                "ALTER TABLE traces ADD COLUMN verified INTEGER NOT NULL DEFAULT 1"
             )
         conn.execute(
             """
@@ -188,10 +193,11 @@ def save_trace(response: InferResponse, db_path: Path | None = None) -> None:
                 total_cost_usd,
                 tokens_used,
                 cache_hit,
+                verified,
                 steps_json,
                 baseline_json
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 response.trace_id,
@@ -205,10 +211,20 @@ def save_trace(response: InferResponse, db_path: Path | None = None) -> None:
                 response.total_cost_usd,
                 response.tokens_used,
                 1 if response.cache_hit else 0,
+                1 if response.verified else 0,
                 steps_json,
                 baseline_json,
             ),
         )
+
+
+def count_non_cache_traces(db_path: Path | None = None) -> int:
+    """Return total number of non-cache traces stored in SQLite."""
+    with db_session(db_path) as conn:
+        row = conn.execute(
+            "SELECT COUNT(*) AS cnt FROM traces WHERE cache_hit = 0"
+        ).fetchone()
+    return int(row["cnt"]) if row else 0
 
 
 def get_cached_payload(

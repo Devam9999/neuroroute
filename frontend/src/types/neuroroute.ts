@@ -148,6 +148,16 @@ export interface PolicyHistoryResponse {
   history: PolicyHistoryEntry[];
 }
 
+export interface RouterStatusResponse {
+  trained: boolean;
+  samples: number;
+  accuracy_cv: number;
+  confusion_matrix: number[][];
+  labels: string[];
+  version: string;
+  trained_at: string | null;
+}
+
 export interface TelemetryResponse {
   total_requests: number;
   cache_hits?: number;
