@@ -676,7 +676,46 @@ export function TelemetryCharts({
             </div>
           </div>
 
-          <div className="max-h-48 overflow-auto rounded-lg border border-zinc-800/80">
+          {/* Mobile Trace Cards (< sm) */}
+          <div className="space-y-2 sm:hidden">
+            {filteredTraces.map((t) => (
+              <div
+                key={t.id}
+                className="space-y-1.5 rounded-lg border border-zinc-800/80 bg-[#09090B]/90 p-2.5 text-xs"
+              >
+                <div className="line-clamp-2 text-zinc-200">{t.query}</div>
+                <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] tabular-nums">
+                  <span
+                    className={
+                      t.cache_hit
+                        ? "text-emerald-300"
+                        : t.escalated
+                          ? "text-amber-300"
+                          : t.route === "high_risk"
+                            ? "text-violet-300"
+                            : t.route === "moderate"
+                              ? "text-sky-300"
+                              : "text-emerald-300"
+                    }
+                  >
+                    {t.route}
+                    {t.cache_hit ? " (cache)" : t.escalated ? " (esc)" : ""}
+                  </span>
+                  <div className="flex items-center gap-2 text-zinc-400">
+                    <span>{t.confidence.toFixed(2)}</span>
+                    <span>·</span>
+                    <span>{t.total_latency_ms.toFixed(1)}ms</span>
+                    <span>·</span>
+                    <span className="text-emerald-300">
+                      ${t.total_cost_usd.toFixed(6)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="hidden max-h-48 overflow-auto rounded-lg border border-zinc-800/80 sm:block">
             <table className="w-full text-left text-[11px]">
               <thead className="sticky top-0 bg-zinc-900 text-zinc-400">
                 <tr>

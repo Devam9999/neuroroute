@@ -237,8 +237,8 @@ export function PathwayGraph({
         )}
       </div>
 
-      {/* 6/7-node horizontal pipeline with SVG connectors */}
-      <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:gap-0">
+      {/* 6/7-node horizontal pipeline with SVG connectors (horizontal scroll strip < md) */}
+      <div className="flex snap-x gap-2 overflow-x-auto pb-2 md:overflow-visible md:pb-0 lg:items-center lg:gap-0">
         {visibleStages.map((stage, idx) => {
           const Icon = stage.icon;
           const stageSteps = stage.matchSteps(currentSteps);
@@ -275,7 +275,10 @@ export function PathwayGraph({
           }
 
           return (
-            <div key={stage.id} className="flex flex-1 items-center">
+            <div
+              key={stage.id}
+              className="flex w-40 shrink-0 snap-start items-center md:w-auto md:flex-1"
+            >
               <button
                 type="button"
                 onClick={() => setSelectedStageId(stage.id)}

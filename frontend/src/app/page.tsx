@@ -550,7 +550,7 @@ export default function NeuroRouteDashboard() {
   };
 
   return (
-    <div className="min-h-screen bg-[#09090B]">
+    <div className="min-h-screen overflow-x-hidden bg-[#09090B]">
       {/* Compact Top Telemetry Header Bar */}
       <header className="sticky top-0 z-20 border-b border-zinc-800/90 bg-[#09090B]/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
@@ -654,8 +654,8 @@ export default function NeuroRouteDashboard() {
       <main className="mx-auto max-w-6xl space-y-4 px-4 py-5">
         {/* Query Composer & Controls */}
         <section className="space-y-3.5 rounded-xl border border-zinc-800/90 bg-[#111113] p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+          <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
+            <span className="mr-1 shrink-0 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
               Presets:
             </span>
             {PRESETS.map((p) => (
@@ -666,7 +666,7 @@ export default function NeuroRouteDashboard() {
                   setQuery(p.query);
                   setBudget(p.budget);
                 }}
-                className="rounded-md border border-zinc-800 bg-[#09090B] px-2.5 py-1 text-xs font-medium text-zinc-300 transition hover:border-zinc-600 hover:text-zinc-100"
+                className="shrink-0 rounded-md border border-zinc-800 bg-[#09090B] px-2.5 py-1 text-xs font-medium text-zinc-300 transition hover:border-zinc-600 hover:text-zinc-100"
               >
                 {p.label}
               </button>
@@ -674,7 +674,7 @@ export default function NeuroRouteDashboard() {
             <button
               type="button"
               onClick={() => setSchemaOpen((prev) => !prev)}
-              className={`ml-auto inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition ${
+              className={`ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition ${
                 schemaOpen || schemaText.trim()
                   ? "border-sky-500/40 bg-sky-500/10 text-sky-300"
                   : "border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-zinc-500 hover:text-zinc-100"
@@ -686,7 +686,7 @@ export default function NeuroRouteDashboard() {
             <button
               type="button"
               onClick={handleNewChat}
-              className="rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs font-medium text-zinc-300 transition hover:border-zinc-500 hover:text-zinc-100"
+              className="shrink-0 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs font-medium text-zinc-300 transition hover:border-zinc-500 hover:text-zinc-100"
             >
               New chat
             </button>
@@ -815,62 +815,66 @@ export default function NeuroRouteDashboard() {
                 />
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  type="number"
-                  min="0.000001"
-                  step="0.0001"
-                  value={maxCostUsd}
-                  onChange={(e) => setMaxCostUsd(e.target.value)}
-                  placeholder="Max $ (opt)"
-                  aria-label="Max cost USD"
-                  className="w-28 rounded-lg border border-zinc-800 bg-[#09090B] px-2.5 py-2 font-mono text-xs text-zinc-200 placeholder-zinc-600 focus:border-zinc-500 focus:outline-none"
-                />
-                <input
-                  type="number"
-                  min="1"
-                  step="50"
-                  value={maxLatencyMs}
-                  onChange={(e) => setMaxLatencyMs(e.target.value)}
-                  placeholder="Max ms (opt)"
-                  aria-label="Max latency ms"
-                  className="w-28 rounded-lg border border-zinc-800 bg-[#09090B] px-2.5 py-2 font-mono text-xs text-zinc-200 placeholder-zinc-600 focus:border-zinc-500 focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  disabled={inferLoading || !query.trim() || !health}
-                  title={!health ? "Waking up server… (free tier, ~30–60 s)" : undefined}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-100 px-4 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-white disabled:opacity-50"
-                >
-                  <Play className="h-3.5 w-3.5" />
-                  {inferLoading ? "Running…" : "Run Inference"}
-                </button>
-                <div className="inline-flex rounded-lg border border-zinc-800 bg-[#09090B] p-0.5 text-[11px]">
-                  {(["modeled", "measured"] as const).map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => setBenchmarkMode(m)}
-                      className={`rounded-md px-2 py-1 font-medium capitalize transition ${
-                        benchmarkMode === m
-                          ? "bg-zinc-200 text-zinc-950"
-                          : "text-zinc-400 hover:text-zinc-200"
-                      }`}
-                    >
-                      {m}
-                    </button>
-                  ))}
+              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    min="0.000001"
+                    step="0.0001"
+                    value={maxCostUsd}
+                    onChange={(e) => setMaxCostUsd(e.target.value)}
+                    placeholder="Max $ (opt)"
+                    aria-label="Max cost USD"
+                    className="w-28 rounded-lg border border-zinc-800 bg-[#09090B] px-2.5 py-2 font-mono text-xs text-zinc-200 placeholder-zinc-600 focus:border-zinc-500 focus:outline-none"
+                  />
+                  <input
+                    type="number"
+                    min="1"
+                    step="50"
+                    value={maxLatencyMs}
+                    onChange={(e) => setMaxLatencyMs(e.target.value)}
+                    placeholder="Max ms (opt)"
+                    aria-label="Max latency ms"
+                    className="w-28 rounded-lg border border-zinc-800 bg-[#09090B] px-2.5 py-2 font-mono text-xs text-zinc-200 placeholder-zinc-600 focus:border-zinc-500 focus:outline-none"
+                  />
+                  <div className="inline-flex rounded-lg border border-zinc-800 bg-[#09090B] p-0.5 text-[11px]">
+                    {(["modeled", "measured"] as const).map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setBenchmarkMode(m)}
+                        className={`rounded-md px-2 py-1 font-medium capitalize transition ${
+                          benchmarkMode === m
+                            ? "bg-zinc-200 text-zinc-950"
+                            : "text-zinc-400 hover:text-zinc-200"
+                        }`}
+                      >
+                        {m}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleBenchmark}
-                  disabled={benchLoading || !health}
-                  title={!health ? "Waking up server… (free tier, ~30–60 s)" : undefined}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-2 text-xs font-semibold text-zinc-200 transition hover:border-zinc-500 hover:bg-zinc-800 disabled:opacity-50"
-                >
-                  <BarChart3 className="h-3.5 w-3.5" />
-                  {benchLoading ? "Benchmarking…" : "Run Benchmark"}
-                </button>
+                <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center">
+                  <button
+                    type="submit"
+                    disabled={inferLoading || !query.trim() || !health}
+                    title={!health ? "Waking up server… (free tier, ~30–60 s)" : undefined}
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-zinc-100 px-4 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-white disabled:opacity-50 sm:w-auto"
+                  >
+                    <Play className="h-3.5 w-3.5" />
+                    {inferLoading ? "Running…" : "Run Inference"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleBenchmark}
+                    disabled={benchLoading || !health}
+                    title={!health ? "Waking up server… (free tier, ~30–60 s)" : undefined}
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-2 text-xs font-semibold text-zinc-200 transition hover:border-zinc-500 hover:bg-zinc-800 disabled:opacity-50 sm:w-auto"
+                  >
+                    <BarChart3 className="h-3.5 w-3.5" />
+                    {benchLoading ? "Benchmarking…" : "Run Benchmark"}
+                  </button>
+                </div>
               </div>
             </div>
           </form>
