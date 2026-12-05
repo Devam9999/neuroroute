@@ -13,22 +13,28 @@ Input → Complexity & Risk Estimator → Pathway / Tools → Confidence Check (
 
 ## Core Architecture
 
-### 1. Complexity & Risk Estimator (`backend/estimator.py`)
-Scores each query on complexity (`0.0–1.0`) and risk (`low | medium | high`), applies the user's `budget_preference` (`0.0` Cost-Saver to `1.0` Max-Accuracy), and selects one of three execution pathways:
+### 1. Complexity & Risk Estimator (`backend/estimator.py`, `backend/learned_router.py`)
+Scores each query on complexity (`0.0–1.0`) and risk (`low | medium | high`), applies the user's `budget_preference` (`0.0` Cost-Saver to `1.0` Max-Accuracy), optionally consults the learned multinomial `LogisticRegression` router (`POST /api/router/train`, `GET /api/router/status`), and selects one of three execution pathways:
 - **Fast Path (`fast`)**: Lightweight model (`Gemini 2.5 Flash-Lite`) for simple factual/formatting queries.
-- **Moderate Path (`moderate`)**: Local keyword/TF-IDF RAG retrieval over `backend/data/docs/` + medium model (`Gemini 2.5 Flash`) for policy and runbook questions.
+- **Moderate Path (`moderate`)**: Local keyword/TF-IDF RAG retrieval over `backend/data/docs/` (supporting `.md` and `.txt` with live upload via `POST /api/docs/upload` and `GET /api/docs`) + medium model (`Gemini 2.5 Flash`).
 - **High-Risk Path (`high_risk`)**: Reasoning model (`Gemini 2.5 Pro`) + AST-sandboxed Python evaluator (`backend/sandbox.py`) + secondary **Verifier** pass for financial/math/compliance queries.
 
-### 2. Confidence Check & Automatic Escalation (`backend/router.py`)
-Every executed path produces a calibrated `confidence` score (`0.0–1.0`). If `confidence < 0.75`, NeuroRoute **automatically escalates** to the next stronger tier (`fast → moderate → high_risk`, capped at **2 hops** to guarantee termination) and records an explicit escalation step in the trace.
+### 2. Confidence Check, Hallucination Gate & Automatic Escalation (`backend/router.py`)
+Every executed path produces a calibrated `confidence` score (`0.0–1.0`). When `hallucination_check=true`, a self-consistency check compares parallel samples and surfaces disagreements. If `confidence < 0.75` (or JSON schema validation fails), NeuroRoute **automatically escalates** to the next stronger tier (`fast → moderate → high_risk`, capped at **2 hops**) unless capped by per-request `max_cost_usd` / `max_latency_ms` budgets.
 
-### 3. Benchmark Methodology (`backend/benchmark.py`)
-`POST /api/benchmark` runs a **15-query mixed suite** (5 easy, 4 RAG/policy, 4 math/high-risk, 2 ambiguity/escalation cases) and compares NeuroRoute against a **Fixed Heavy Pipeline** baseline (always running `complex + verifier`), measuring per-query and aggregate latency and USD cost savings using a single deterministic pricing table (`backend/pricing.py`).
+### 3. Caching, Multi-Provider Failover & Streaming
+- **Exact + Semantic Caching (`backend/database.py`)**: Normalizes repeat queries and matches paraphrases via cosine similarity (`text-embedding-004` live / 256-d signed hash offline, `SEMANTIC_CACHE_MIN_SIM=0.92`) with numeric and schema/history guards.
+- **Multi-Provider Registry (`backend/providers/`, `backend/data/models.json`)**: Tracks per-model error rate and p95 latency in SQLite and fails over across Gemini, OpenAI-compatible (Ollama/vLLM), and deterministic simulation providers.
+- **SSE Streaming (`POST /api/infer/stream`)**: Streams `step`, `token`, and `result` events in real time to the dashboard.
+- **Multi-Turn Memory, Structured Output & Feedback**: Persists `session_id` conversation turns (`session_messages`), enforces optional `response_schema` JSON Schema validation, and adapts category thresholds on user feedback (`POST /api/feedback`).
 
-### 4. Telemetry & Single-Page Dashboard (`backend/database.py`, `frontend/`)
-- Every `POST /api/infer` call persists to local SQLite (`backend/data/neuroroute.db`).
+### 4. Benchmark Methodology (`backend/benchmark.py`)
+`POST /api/benchmark` runs a **19-query mixed suite** in either `mode="modeled"` (against `backend/data/pricing.json` baseline constants) or `mode="measured"` (executing a real forced `high_risk` pipeline per case and reporting `answer_agreement_pct`).
+
+### 5. Telemetry, Export & Single-Page Dashboard (`backend/database.py`, `frontend/`)
+- Every `POST /api/infer` and `POST /api/infer/stream` call persists full traces to local SQLite (`backend/data/neuroroute.db`) and can be replayed via `GET /api/traces/{trace_id}` or `?trace=<id>` deep links.
 - `GET /api/telemetry` returns aggregate KPIs (`total_requests`, `avg_latency_ms`, `cost_saved_pct`, `latency_saved_pct`, `escalation_rate`, `route_breakdown`) and the 25 most recent traces.
-- The Next.js App Router dashboard (`frontend/src/app/page.tsx`) renders the live 6-node pathway graph, clickable step inspector, presets, budget slider, and Tailwind comparison bars with zero external chart/animation dependencies.
+- The Next.js App Router dashboard (`frontend/src/app/page.tsx`) renders the live pathway graph, clickable step inspector, session thread (`New chat`), JSON schema drawer, Knowledge Base uploader, `"Copy JSON"` / `"Download Markdown"` / `"Share"` export controls, and Tailwind comparison bars.
 
 ---
 
@@ -84,7 +90,15 @@ cd frontend && npm run build
 | `RAG_ROUTE_MIN_SCORE` | `0.30` | Minimum RAG pre-check score to promote `fast -> moderate` |
 | `POLICY_WINDOW` | `20` | Sliding window size for two-way EMA policy adaptation |
 | `CACHE_TTL_S` | `86400` | TTL (seconds) for normalized query cache entries |
-| `ADMIN_API_KEY` | `""` | Optional `X-Admin-Key` protecting `/api/policy/reset`, `DELETE /api/cache`, and live `/api/benchmark` |
+| `SEMANTIC_CACHE_MIN_SIM` | `0.92` | Minimum cosine similarity for semantic cache hits |
+| `MODEL_FAST` | `gemini-2.5-flash-lite` | Model ID for the Fast Path |
+| `MODEL_MODERATE` | `gemini-2.5-flash` | Model ID for the Moderate Path |
+| `MODEL_COMPLEX` | `gemini-2.5-pro` | Model ID for the High-Risk Path |
+| `MODEL_VERIFIER` | `gemini-2.5-flash` | Model ID for the secondary Verifier |
+| `ROUTER_RETRAIN_EVERY` | `100` | Non-cache trace interval for automatic learned router retraining |
+| `OPENAI_BASE_URL` | `""` | Optional OpenAI-compatible failover base URL (Ollama/vLLM) |
+| `OPENAI_API_KEY` | `""` | Optional API key for OpenAI-compatible failover provider |
+| `ADMIN_API_KEY` | `""` | Optional `X-Admin-Key` protecting `/api/policy/reset`, `DELETE /api/cache`, `/api/router/train`, and live `/api/benchmark` |
 | `INFER_RATE` | `30/minute` | `slowapi` rate limit for `POST /api/infer` |
 | `LLM_TIMEOUT_S` | `20.0` | HTTP timeout (seconds) for live Gemini API requests |
 | `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Comma-separated allowed CORS origins (set to Vercel domain in production) |

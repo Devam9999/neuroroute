@@ -93,9 +93,21 @@ Confidence scoring is controlled by `CONFIDENCE_METHOD` (`self_consistency | sel
 - **Benchmark Isolation:** `run_benchmark_suite()` invokes `run_inference(..., use_learned_policy=False, use_cache=False, learn_policy=False)` so benchmark accuracy (`100.0%` across 19 cases) stays invariant under live policy drift.
 
 ### 3.3 RAG Storage & Pricing (`backend/rag.py`, `backend/pricing.py`)
-- **RAG storage:** local Markdown knowledge base indexed in memory (TF-IDF) over `backend/data/docs/*.md`.
+- **RAG storage:** local Markdown & text knowledge base indexed in memory (TF-IDF) over `backend/data/docs/` (`*.md`, `*.txt`), with live upload (`POST /api/docs/upload`) and document listing (`GET /api/docs`) triggering instant index reload.
 - **Configurable Models & Pricing:** Model IDs (`MODEL_FAST`, `MODEL_MODERATE`, `MODEL_COMPLEX`, `MODEL_VERIFIER`) are configured via environment variables and priced from `backend/data/pricing.json`.
-- **Savings:** Cost and latency savings reported on `/api/infer`, `/api/telemetry`, and `/api/benchmark` are **modeled** against `FIXED_HEAVY_BASELINE_*` constants in `backend/pricing.py` (unless a measured A/B benchmark mode is explicitly run).
+- **Savings:** Cost and latency savings reported on `/api/infer`, `/api/telemetry`, and `/api/benchmark` (`mode="modeled"`) are **modeled** against `FIXED_HEAVY_BASELINE_*` constants in `backend/pricing.py`, while `POST /api/benchmark` also supports `mode="measured"` A/B execution (`force_route="high_risk"`, reporting real latency/cost and `answer_agreement_pct`).
+
+### 3.4 Phase 3 Production & Interactive Capabilities
+- **Semantic Caching (`backend/database.py`, `backend/llm_client.py`):** Embeds queries via Gemini `text-embedding-004` (live) or deterministic 256-d signed feature hashing (simulated) and matches paraphrases at cosine similarity `>= SEMANTIC_CACHE_MIN_SIM` (`0.92`) with numeric, history, and schema guards.
+- **Self-Consistency Hallucination Check (`backend/router.py`, `backend/llm_client.py`):** Controlled by `hallucination_check`, emits a `consistency` step with sample texts and agreement score (with deterministic offline disagreement on `"obscure"` queries).
+- **Learned Logistic-Regression Router (`backend/learned_router.py`):** Trains a multinomial `LogisticRegression` classifier on non-cache verified traces (`POST /api/router/train`, `GET /api/router/status`), saved to `data/router.pkl` and auto-retrained every `ROUTER_RETRAIN_EVERY` traces.
+- **Per-Request Cost & Latency Budgets (`backend/router.py`):** `max_cost_usd` and `max_latency_ms` halt escalation before exceeding budget, emitting a `budget` (`capped`) step and `budget_capped=true`.
+- **Multi-Provider Registry with Failover (`backend/providers/`, `backend/data/models.json`):** Supports Gemini, OpenAI-compatible (Ollama/vLLM), and Simulated providers with SQLite-persisted error rate and p95 latency health tracking.
+- **SSE Streaming (`POST /api/infer/stream`):** Streams `step`, `token`, and `result` Server-Sent Events consumed incrementally by the Next.js frontend.
+- **User Feedback Loop (`POST /api/feedback`):** Captures thumbs-up/down ratings + notes, lowers category threshold by `0.05` (clamped `[0.45, 0.85]`) on missed escalations (`reason="feedback"`), and reports per-category `user_accuracy`.
+- **Multi-Turn Session Memory (`backend/database.py`, `backend/router.py`):** Persists `session_messages` in SQLite (last 6 messages / 3 turns), resolves contextual math follow-ups, scopes cache keys, and exposes a compact session thread + `"New chat"` reset in the UI.
+- **Structured JSON Schema Output (`backend/llm_client.py`, `backend/router.py`):** Accepts `response_schema`, enforces `jsonschema.validate`, auto-escalates with error hints on validation failure, and renders syntax-highlighted JSON in the UI.
+- **Export & Shareable Trace URLs (`backend/main.py`, `frontend/src/app/page.tsx`):** Persists full `InferResponse` payloads in SQLite (`GET /api/traces/{trace_id}`), supporting `"Copy JSON"`, `"Download Markdown"`, `"Share"` (`?trace=<id>`), and automatic deep-link replay on page load.
 
 ### 3.4 Security, Health & Deployment (`backend/main.py`, `render.yaml`)
 - **Honest Health Check (`GET /api/health`):** Reports `"live"`, `"degraded"` (key configured and last live call failed), or `"simulated"`, with `last_live_success_at`, `last_live_error`, `live_calls`, `live_failures`, and optional `?probe=true`.
@@ -106,5 +118,5 @@ Confidence scoring is controlled by `CONFIDENCE_METHOD` (`self_consistency | sel
 
 ## 4. Verification Summary
 
-- **Backend Tests:** `FORCE_SIMULATION=1 python -m pytest -q` passes all 34 tests covering pricing/JSON loading, SQLite init & absolute/relative `DB_PATH`, simulation fallback, `self_consistency`/`self_rating`, degraded health reporting, AST sandbox resource-exhaustion hardening, verifier retry/fail authority, RAG pre-check & plain-language math translation, two-way windowed policy adaptation, cache TTL & fallback exclusion, rate limiting (`429`), admin auth (`401`), and 19-query benchmark stability (`100.0%` accuracy).
-- **Frontend Build:** `npx next build` in `frontend/` compiles and typechecks cleanly with zero errors.
+- **Backend Tests:** `FORCE_SIMULATION=1 python -m pytest -q` passes all 48 tests covering pricing/JSON loading, SQLite init & absolute/relative `DB_PATH`, simulation fallback, `self_consistency`/`self_rating`, semantic caching, learned router, budget caps, measured A/B benchmarks, multi-provider failover, SSE streaming, user feedback loop, multi-turn session memory, structured JSON schema validation/escalation, live RAG document upload, trace lookup (`404` & replay), rate limiting (`429`), and admin auth (`401`).
+- **Frontend Build:** `npm ci && npx next build` in `frontend/` compiles and typechecks cleanly with zero errors.
