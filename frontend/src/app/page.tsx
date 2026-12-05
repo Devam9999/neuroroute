@@ -921,11 +921,26 @@ export default function NeuroRouteDashboard() {
               </div>
 
               <div className="flex flex-wrap gap-1.5 font-mono text-[11px] tabular-nums">
-                <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-emerald-300">
-                  -{result.baseline_comparison.cost_saved_pct.toFixed(1)}% cost
+                <span
+                  className={`rounded-md border px-2.5 py-0.5 ${
+                    result.baseline_comparison.cost_saved_pct >= 0
+                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                      : "border-amber-500/30 bg-amber-500/10 text-amber-300"
+                  }`}
+                >
+                  {result.baseline_comparison.cost_saved_pct >= 0
+                    ? `-${result.baseline_comparison.cost_saved_pct.toFixed(1)}% cost`
+                    : `+${Math.abs(
+                        result.baseline_comparison.cost_saved_pct
+                      ).toFixed(1)}% cost`}{" "}
                   (${result.total_cost_usd.toFixed(6)})
                 </span>
                 <span
+                  title={
+                    result.baseline_comparison.latency_saved_pct < 0
+                      ? "Escalation trades latency for accuracy."
+                      : undefined
+                  }
                   className={`rounded-md border px-2.5 py-0.5 ${
                     result.baseline_comparison.latency_saved_pct >= 0
                       ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"

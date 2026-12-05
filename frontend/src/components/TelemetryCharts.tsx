@@ -463,11 +463,32 @@ export function TelemetryCharts({
                     {benchmark.answer_agreement_pct.toFixed(1)}% A/B agreement
                   </span>
                 )}
-              <span className="rounded bg-emerald-500/15 px-2.5 py-1 text-emerald-300">
-                -{benchmark.latency_saved_pct.toFixed(1)}% latency
+              <span
+                title={
+                  benchmark.latency_saved_pct < 0
+                    ? "Escalation trades latency for accuracy."
+                    : undefined
+                }
+                className={`rounded px-2.5 py-1 ${
+                  benchmark.latency_saved_pct >= 0
+                    ? "bg-emerald-500/15 text-emerald-300"
+                    : "bg-amber-500/15 text-amber-300"
+                }`}
+              >
+                {benchmark.latency_saved_pct >= 0
+                  ? `-${benchmark.latency_saved_pct.toFixed(1)}% latency`
+                  : `+${Math.abs(benchmark.latency_saved_pct).toFixed(1)}% slower`}
               </span>
-              <span className="rounded bg-emerald-500/15 px-2.5 py-1 text-emerald-300">
-                -{benchmark.cost_saved_pct.toFixed(1)}% cost
+              <span
+                className={`rounded px-2.5 py-1 ${
+                  benchmark.cost_saved_pct >= 0
+                    ? "bg-emerald-500/15 text-emerald-300"
+                    : "bg-amber-500/15 text-amber-300"
+                }`}
+              >
+                {benchmark.cost_saved_pct >= 0
+                  ? `-${benchmark.cost_saved_pct.toFixed(1)}% cost`
+                  : `+${Math.abs(benchmark.cost_saved_pct).toFixed(1)}% cost`}
               </span>
             </div>
           </div>
@@ -549,11 +570,33 @@ export function TelemetryCharts({
                           {failed ? "FAIL" : "PASS"}
                         </span>
                       </td>
-                      <td className="px-2.5 py-1.5 font-mono text-zinc-300">
+                      <td
+                        title={
+                          item.latency_saved_pct < 0
+                            ? "Escalation trades latency for accuracy."
+                            : undefined
+                        }
+                        className={`px-2.5 py-1.5 font-mono ${
+                          item.latency_saved_pct < 0
+                            ? "text-amber-300"
+                            : "text-emerald-300"
+                        }`}
+                      >
                         {item.neuroroute_latency_ms.toFixed(0)} ms
+                        {item.latency_saved_pct < 0
+                          ? ` (+${Math.abs(item.latency_saved_pct).toFixed(0)}% slower)`
+                          : ""}
                       </td>
-                      <td className="px-2.5 py-1.5 font-mono text-emerald-300">
-                        {item.cost_saved_pct.toFixed(1)}%
+                      <td
+                        className={`px-2.5 py-1.5 font-mono ${
+                          item.cost_saved_pct >= 0
+                            ? "text-emerald-300"
+                            : "text-amber-300"
+                        }`}
+                      >
+                        {item.cost_saved_pct >= 0
+                          ? `${item.cost_saved_pct.toFixed(1)}%`
+                          : `+${Math.abs(item.cost_saved_pct).toFixed(1)}%`}
                       </td>
                     </tr>
                   );
