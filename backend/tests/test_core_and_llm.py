@@ -217,3 +217,39 @@ def test_db_path_resolution_relative_and_absolute() -> None:
 
     abs_posix = _resolve_db_path("/var/data/neuroroute.db")
     assert abs_posix == Path("/var/data/neuroroute.db")
+
+
+def test_configurable_models_and_pricing_json(tmp_path: Path) -> None:
+    import json
+    from config import Settings
+    from pricing import build_model_specs, load_pricing_table
+
+    custom_pricing = tmp_path / "pricing.json"
+    custom_pricing.write_text(
+        json.dumps(
+            {
+                "models": [
+                    {
+                        "model_id": "custom-fast-model",
+                        "input_per_1m_usd": 0.50,
+                        "output_per_1m_usd": 1.50,
+                        "target_latency_ms": 95.0,
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    table = load_pricing_table(custom_pricing)
+    assert table["custom-fast-model"]["input_cost_per_1k"] == 0.0005
+
+    custom_cfg = Settings(model_fast="custom-fast-model")
+    specs = build_model_specs(cfg=custom_cfg, pricing_table=table)
+    assert specs["fast"].model_id == "custom-fast-model"
+    assert specs["fast"].input_cost_per_1k == 0.0005
+    assert specs["fast"].target_latency_ms == 95.0
+
+    # Default pricing.json loads cleanly
+    default_table = load_pricing_table()
+    assert "gemini-2.5-flash-lite" in default_table
+    assert "gemini-2.5-pro" in default_table

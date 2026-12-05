@@ -1,11 +1,25 @@
 """Model pricing, latency targets, and Fixed Heavy baseline constants."""
+# Verify against https://ai.google.dev/pricing before demo.
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+import json
+from pathlib import Path
 from typing import Literal
 
+from config import BASE_DIR, Settings, settings
+
 TierName = Literal["fast", "moderate", "complex", "verifier"]
+
+PRICING_JSON_PATH = BASE_DIR / "data" / "pricing.json"
+
+_TIER_DEFAULTS: dict[TierName, tuple[str, float, float, float]] = {
+    "fast": ("Gemini 2.5 Flash-Lite", 0.000075, 0.000300, 115.0),
+    "moderate": ("Gemini 2.5 Flash", 0.000150, 0.000600, 560.0),
+    "complex": ("Gemini 2.5 Pro", 0.001250, 0.005000, 1950.0),
+    "verifier": ("Gemini 2.5 Flash (Verifier)", 0.000150, 0.000600, 550.0),
+}
 
 
 @dataclass(frozen=True)
@@ -20,40 +34,54 @@ class ModelSpec:
     target_latency_ms: float
 
 
-MODEL_SPECS: dict[TierName, ModelSpec] = {
-    "fast": ModelSpec(
-        tier="fast",
-        model_id="gemini-2.5-flash-lite",
-        display_name="Gemini 2.5 Flash-Lite",
-        input_cost_per_1k=0.000075,
-        output_cost_per_1k=0.000300,
-        target_latency_ms=115.0,
-    ),
-    "moderate": ModelSpec(
-        tier="moderate",
-        model_id="gemini-2.5-flash",
-        display_name="Gemini 2.5 Flash",
-        input_cost_per_1k=0.000150,
-        output_cost_per_1k=0.000600,
-        target_latency_ms=560.0,
-    ),
-    "complex": ModelSpec(
-        tier="complex",
-        model_id="gemini-2.5-pro",
-        display_name="Gemini 2.5 Pro",
-        input_cost_per_1k=0.001250,
-        output_cost_per_1k=0.005000,
-        target_latency_ms=1950.0,
-    ),
-    "verifier": ModelSpec(
-        tier="verifier",
-        model_id="gemini-2.5-flash",
-        display_name="Gemini 2.5 Flash (Verifier)",
-        input_cost_per_1k=0.000150,
-        output_cost_per_1k=0.000600,
-        target_latency_ms=550.0,
-    ),
-}
+def load_pricing_table(path: Path = PRICING_JSON_PATH) -> dict[str, dict[str, float]]:
+    """Load per-model pricing and target latency from pricing.json."""
+    if not path.exists():
+        return {}
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    entries = raw.get("models", []) if isinstance(raw, dict) else raw
+    table: dict[str, dict[str, float]] = {}
+    for entry in entries:
+        model_id = str(entry["model_id"])
+        table[model_id] = {
+            "input_cost_per_1k": float(entry["input_per_1m_usd"]) / 1000.0,
+            "output_cost_per_1k": float(entry["output_per_1m_usd"]) / 1000.0,
+            "target_latency_ms": float(entry["target_latency_ms"]),
+        }
+    return table
+
+
+def build_model_specs(
+    cfg: Settings = settings, pricing_table: dict[str, dict[str, float]] | None = None
+) -> dict[TierName, ModelSpec]:
+    """Construct tier ModelSpecs from Settings model IDs and loaded pricing.json."""
+    table = pricing_table if pricing_table is not None else load_pricing_table()
+    tier_ids: dict[TierName, str] = {
+        "fast": cfg.model_fast,
+        "moderate": cfg.model_moderate,
+        "complex": cfg.model_complex,
+        "verifier": cfg.model_verifier,
+    }
+    specs: dict[TierName, ModelSpec] = {}
+    for tier, model_id in tier_ids.items():
+        default_name, def_in, def_out, def_lat = _TIER_DEFAULTS[tier]
+        row = table.get(model_id)
+        specs[tier] = ModelSpec(
+            tier=tier,
+            model_id=model_id,
+            display_name=default_name if model_id == table.get(model_id, {}).get("model_id", model_id) else model_id,
+            input_cost_per_1k=row["input_cost_per_1k"] if row else def_in,
+            output_cost_per_1k=row["output_cost_per_1k"] if row else def_out,
+            target_latency_ms=(
+                550.0
+                if tier == "verifier" and model_id == "gemini-2.5-flash"
+                else (row["target_latency_ms"] if row else def_lat)
+            ),
+        )
+    return specs
+
+
+MODEL_SPECS: dict[TierName, ModelSpec] = build_model_specs()
 
 # Fixed Heavy Pipeline baseline: always runs Complex model + Verifier pass
 FIXED_HEAVY_BASELINE_PROMPT_TOKENS = 950

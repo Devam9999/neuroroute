@@ -42,6 +42,10 @@ class Settings:
     admin_api_key: str = os.getenv("ADMIN_API_KEY", "").strip()
     infer_rate: str = os.getenv("INFER_RATE", "30/minute").strip()
     llm_timeout_s: float = float(os.getenv("LLM_TIMEOUT_S", "20.0"))
+    model_fast: str = os.getenv("MODEL_FAST", "gemini-2.5-flash-lite").strip()
+    model_moderate: str = os.getenv("MODEL_MODERATE", "gemini-2.5-flash").strip()
+    model_complex: str = os.getenv("MODEL_COMPLEX", "gemini-2.5-pro").strip()
+    model_verifier: str = os.getenv("MODEL_VERIFIER", "gemini-2.5-flash").strip()
     cors_origins: tuple[str, ...] = tuple(
         origin.strip()
         for origin in os.getenv(
