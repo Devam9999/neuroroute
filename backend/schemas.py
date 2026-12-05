@@ -19,6 +19,8 @@ class InferRequest(BaseModel):
     budget_preference: float = Field(default=0.5, ge=0.0, le=1.0)
     force_simulation: bool = False
     hallucination_check: bool = True
+    max_cost_usd: float | None = Field(default=None, gt=0.0)
+    max_latency_ms: float | None = Field(default=None, gt=0.0)
 
 
 class StepTrace(BaseModel):
@@ -26,7 +28,7 @@ class StepTrace(BaseModel):
     name: str
     node_type: str
     tier: str
-    status: Literal["completed", "escalated", "skipped", "failed"] = "completed"
+    status: Literal["completed", "escalated", "skipped", "failed", "capped"] = "completed"
     latency_ms: float = 0.0
     tokens_used: int = 0
     cost_usd: float = 0.0
@@ -82,6 +84,7 @@ class InferResponse(BaseModel):
     confidence: float = Field(..., ge=0.0, le=1.0)
     confidence_method: str = "heuristic"
     escalated: bool = False
+    budget_capped: bool = False
     escalation_reason: str | None = None
     total_latency_ms: float
     total_cost_usd: float

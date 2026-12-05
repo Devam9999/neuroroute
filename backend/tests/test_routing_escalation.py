@@ -274,3 +274,44 @@ def test_self_consistency_hallucination_check_obscure_query(
     assert len(consistency_steps) >= 1
     assert any(s["status"] == "escalated" for s in consistency_steps)
     assert any("DISAGREEMENT" in s["detail"] for s in consistency_steps)
+
+
+def test_request_cost_and_latency_budget_caps_escalation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    test_db = tmp_path / "budget_cap.db"
+    monkeypatch.setattr(database, "settings", replace(settings, db_path=test_db))
+
+    with TestClient(app) as client:
+        r_cost = client.post(
+            "/api/infer",
+            json={
+                "query": "Maybe it is unclear whether this edge case should escalate?",
+                "budget_preference": 0.0,
+                "max_cost_usd": 0.00001,
+                "force_simulation": True,
+            },
+        )
+        assert r_cost.status_code == 200
+        d_cost = r_cost.json()
+        assert d_cost["route"] == "fast"
+        assert d_cost["escalated"] is False
+        assert d_cost["budget_capped"] is True
+        assert any(
+            s["node_type"] == "budget" and s["status"] == "capped"
+            for s in d_cost["steps"]
+        )
+
+        r_lat = client.post(
+            "/api/infer",
+            json={
+                "query": "Maybe another edge case is unclear?",
+                "budget_preference": 0.0,
+                "max_latency_ms": 150.0,
+                "force_simulation": True,
+            },
+        )
+        assert r_lat.status_code == 200
+        d_lat = r_lat.json()
+        assert d_lat["route"] == "fast"
+        assert d_lat["budget_capped"] is True

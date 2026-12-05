@@ -79,6 +79,8 @@ export default function NeuroRouteDashboard() {
   const [healthError, setHealthError] = useState<string | null>(null);
   const [query, setQuery] = useState<string>(PRESETS[0].query);
   const [budget, setBudget] = useState<number>(0.5);
+  const [maxCostUsd, setMaxCostUsd] = useState<string>("");
+  const [maxLatencyMs, setMaxLatencyMs] = useState<string>("");
   const [inferLoading, setInferLoading] = useState(false);
   const [benchLoading, setBenchLoading] = useState(false);
   const [resettingPolicy, setResettingPolicy] = useState(false);
@@ -124,9 +126,17 @@ export default function NeuroRouteDashboard() {
     setError(null);
     setExpandedDocs({});
     try {
+      const parsedCost = parseFloat(maxCostUsd);
+      const parsedLat = parseFloat(maxLatencyMs);
       const res = await runInference({
         query: query.trim(),
         budget_preference: budget,
+        ...(Number.isFinite(parsedCost) && parsedCost > 0
+          ? { max_cost_usd: parsedCost }
+          : {}),
+        ...(Number.isFinite(parsedLat) && parsedLat > 0
+          ? { max_latency_ms: parsedLat }
+          : {}),
       });
       setResult(res);
       const [updatedTel, updatedHist] = await Promise.all([
@@ -302,7 +312,27 @@ export default function NeuroRouteDashboard() {
                 />
               </div>
 
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="number"
+                  min="0.000001"
+                  step="0.0001"
+                  value={maxCostUsd}
+                  onChange={(e) => setMaxCostUsd(e.target.value)}
+                  placeholder="Max $ (opt)"
+                  aria-label="Max cost USD"
+                  className="w-28 rounded-lg border border-zinc-800 bg-[#09090B] px-2.5 py-2 font-mono text-xs text-zinc-200 placeholder-zinc-600 focus:border-zinc-500 focus:outline-none"
+                />
+                <input
+                  type="number"
+                  min="1"
+                  step="50"
+                  value={maxLatencyMs}
+                  onChange={(e) => setMaxLatencyMs(e.target.value)}
+                  placeholder="Max ms (opt)"
+                  aria-label="Max latency ms"
+                  className="w-28 rounded-lg border border-zinc-800 bg-[#09090B] px-2.5 py-2 font-mono text-xs text-zinc-200 placeholder-zinc-600 focus:border-zinc-500 focus:outline-none"
+                />
                 <button
                   type="submit"
                   disabled={inferLoading || !query.trim()}
@@ -376,6 +406,11 @@ export default function NeuroRouteDashboard() {
                 {result.verified === false && (
                   <span className="rounded-md border border-rose-500/45 bg-rose-500/15 px-2.5 py-0.5 font-semibold text-rose-300">
                     UNVERIFIED
+                  </span>
+                )}
+                {result.budget_capped && (
+                  <span className="rounded-md border border-amber-500/45 bg-amber-500/15 px-2.5 py-0.5 font-semibold text-amber-300">
+                    BUDGET CAPPED
                   </span>
                 )}
               </div>

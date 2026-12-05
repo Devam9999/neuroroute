@@ -7,6 +7,8 @@ export interface InferRequest {
   budget_preference: number;
   force_simulation?: boolean;
   hallucination_check?: boolean;
+  max_cost_usd?: number | null;
+  max_latency_ms?: number | null;
 }
 
 export interface StepTrace {
@@ -14,7 +16,7 @@ export interface StepTrace {
   name: string;
   node_type: string;
   tier: string;
-  status: "completed" | "escalated" | "skipped" | "failed";
+  status: "completed" | "escalated" | "skipped" | "failed" | "capped";
   latency_ms: number;
   tokens_used: number;
   cost_usd: number;
@@ -70,6 +72,7 @@ export interface InferResponse {
   confidence: number;
   confidence_method?: string;
   escalated: boolean;
+  budget_capped?: boolean;
   escalation_reason: string | null;
   total_latency_ms: number;
   total_cost_usd: number;

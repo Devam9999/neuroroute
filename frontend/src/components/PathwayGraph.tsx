@@ -7,6 +7,7 @@ import {
   Cpu,
   Gauge,
   GitCompare,
+  Lock,
   MessageSquare,
   ShieldCheck,
   Sparkles,
@@ -137,9 +138,27 @@ function tierAccent(route: RoutePath, escalated: boolean) {
   };
 }
 
+const BUDGET_STAGE: StageNode = {
+  id: "budget",
+  label: "Budget Cap",
+  subtitle: "Escalation Halted",
+  icon: Lock,
+  matchSteps: (steps) => steps.filter((s) => s.node_type === "budget"),
+  isActive: (res) =>
+    !!res.budget_capped || res.steps.some((s) => s.node_type === "budget"),
+  isEscalated: (res) =>
+    !!res.budget_capped || res.steps.some((s) => s.node_type === "budget"),
+};
+
 export function PathwayGraph({ result, loading }: PathwayGraphProps) {
   const [selectedStageId, setSelectedStageId] = useState<string>("pathway");
-  const [playbackIdx, setPlaybackIdx] = useState<number>(STAGES.length - 1);
+  const showBudgetNode = Boolean(
+    result?.budget_capped || result?.steps.some((s) => s.node_type === "budget")
+  );
+  const visibleStages = showBudgetNode
+    ? [...STAGES.slice(0, 5), BUDGET_STAGE, ...STAGES.slice(5)]
+    : STAGES;
+  const [playbackIdx, setPlaybackIdx] = useState<number>(visibleStages.length - 1);
 
   useEffect(() => {
     if (!result) {
@@ -148,17 +167,19 @@ export function PathwayGraph({ result, loading }: PathwayGraphProps) {
     }
     setPlaybackIdx(0);
     let step = 0;
+    const maxStep = visibleStages.length - 1;
     const timer = window.setInterval(() => {
       step += 1;
       setPlaybackIdx(step);
-      if (step >= STAGES.length - 1) {
+      if (step >= maxStep) {
         window.clearInterval(timer);
       }
     }, 120);
     return () => window.clearInterval(timer);
-  }, [result?.trace_id]);
+  }, [result?.trace_id, visibleStages.length]);
 
-  const activeStage = STAGES.find((s) => s.id === selectedStageId) ?? STAGES[2];
+  const activeStage =
+    visibleStages.find((s) => s.id === selectedStageId) ?? visibleStages[2];
   const matchedSteps = result ? activeStage.matchSteps(result.steps) : [];
 
   return (
@@ -192,9 +213,9 @@ export function PathwayGraph({ result, loading }: PathwayGraphProps) {
         )}
       </div>
 
-      {/* 6-node horizontal pipeline with SVG connectors */}
+      {/* 6/7-node horizontal pipeline with SVG connectors */}
       <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:gap-0">
-        {STAGES.map((stage, idx) => {
+        {visibleStages.map((stage, idx) => {
           const Icon = stage.icon;
           const reached = result ? idx <= playbackIdx : false;
           const active = result ? stage.isActive(result) && reached : false;
@@ -248,7 +269,7 @@ export function PathwayGraph({ result, loading }: PathwayGraphProps) {
                 </div>
               </button>
 
-              {idx < STAGES.length - 1 && (
+              {idx < visibleStages.length - 1 && (
                 <div className="hidden h-6 w-6 shrink-0 items-center justify-center lg:flex">
                   <svg
                     viewBox="0 0 24 12"
@@ -320,7 +341,7 @@ export function PathwayGraph({ result, loading }: PathwayGraphProps) {
                       className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
                         step.status === "failed"
                           ? "bg-rose-500/15 text-rose-300"
-                          : step.status === "escalated"
+                          : step.status === "escalated" || step.status === "capped"
                             ? "bg-amber-500/15 text-amber-300"
                             : "bg-emerald-500/15 text-emerald-300"
                       }`}

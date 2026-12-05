@@ -18,6 +18,8 @@ from pricing import (
     FIXED_HEAVY_BASELINE_COMPLETION_TOKENS,
     FIXED_HEAVY_BASELINE_LATENCY_MS,
     FIXED_HEAVY_BASELINE_PROMPT_TOKENS,
+    MODEL_SPECS,
+    calculate_cost_usd,
     fixed_heavy_baseline_cost_usd,
 )
 from rag import rag_retriever
@@ -65,11 +67,14 @@ def _cache_key(
     force_simulation: bool,
     use_learned_policy: bool = True,
     hallucination_check: bool = True,
+    max_cost_usd: float | None = None,
+    max_latency_ms: float | None = None,
 ) -> str:
     normalized = re.sub(r"\s+", " ", query.strip().lower())
     return (
         f"{normalized}|{round(budget_preference, 2):.2f}"
         f"|{int(force_simulation)}|{int(use_learned_policy)}|{int(hallucination_check)}"
+        f"|{max_cost_usd}|{max_latency_ms}"
     )
 
 
@@ -121,6 +126,7 @@ def _build_cached_response(
         confidence=float(cached["confidence"]),
         confidence_method=str(cached.get("confidence_method", "heuristic")),
         escalated=False,
+        budget_capped=bool(cached.get("budget_capped", False)),
         escalation_reason=None,
         total_latency_ms=cache_latency,
         total_cost_usd=0.0,
@@ -168,6 +174,8 @@ def run_inference(
         request.force_simulation,
         use_learned_policy,
         request.hallucination_check,
+        request.max_cost_usd,
+        request.max_latency_ms,
     )
     if use_cache and use_learned_policy:
         cached = get_cached_payload(cache_key)
@@ -365,6 +373,7 @@ def run_inference(
     # 4. Execution + Confidence Check + Automatic Escalation Loop (max 2 hops)
     threshold = settings.confidence_threshold
     escalated = False
+    budget_capped = False
     escalation_reason: str | None = None
     answer = ""
     confidence = 0.0
@@ -652,6 +661,45 @@ def run_inference(
         )
         if should_escalate:
             next_route = _NEXT_ROUTE[current_route]
+            next_pricing_tier = "moderate" if next_route == "moderate" else "complex"
+            est_prompt_tokens = max(80, len(request.query.split()) * 4)
+            est_completion_tokens = 180 if next_route == "moderate" else 320
+            hop_cost = calculate_cost_usd(
+                next_pricing_tier, est_prompt_tokens, est_completion_tokens
+            )
+            hop_latency = MODEL_SPECS[next_pricing_tier].target_latency_ms
+            if next_route == "high_risk":
+                hop_cost += calculate_cost_usd(
+                    "verifier", est_prompt_tokens + est_completion_tokens, 60
+                )
+                hop_latency += MODEL_SPECS["verifier"].target_latency_ms
+
+            exceeds_cost = (
+                request.max_cost_usd is not None
+                and (total_cost_usd + hop_cost) > request.max_cost_usd
+            )
+            exceeds_latency = (
+                request.max_latency_ms is not None
+                and (cumulative_ms + hop_latency) > request.max_latency_ms
+            )
+            if exceeds_cost or exceeds_latency:
+                budget_capped = True
+                cap_detail = (
+                    f"Blocked escalation {current_route} -> {next_route}: "
+                    f"projected cost=${total_cost_usd + hop_cost:.6f}, "
+                    f"latency={cumulative_ms + hop_latency:.1f}ms"
+                )
+                add_step(
+                    step_id=f"budget_cap_{hop}",
+                    name="Budget Cap",
+                    node_type="budget",
+                    tier=current_route,
+                    latency_ms=1.0,
+                    status="capped",
+                    detail=cap_detail,
+                )
+                break
+
             reason = (
                 f"Confidence {confidence:.2f} < {threshold:.2f}"
                 if confidence < threshold
@@ -705,6 +753,7 @@ def run_inference(
         confidence=round(confidence, 3),
         confidence_method=confidence_method,
         escalated=escalated,
+        budget_capped=budget_capped,
         escalation_reason=escalation_reason,
         total_latency_ms=round(cumulative_ms, 2),
         total_cost_usd=round(total_cost_usd, 8),
