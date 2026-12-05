@@ -68,6 +68,13 @@ backend\.venv\Scripts\python.exe -m pytest backend\tests -v
 cd frontend && npm run build
 ```
 
+**Playwright UI Smoke Test:**
+Start the backend with `FORCE_SIMULATION=1` and the frontend with `npm run start` (after `npm run build`), then run:
+```bash
+node frontend/e2e/smoke.mjs
+```
+Screenshots are saved to `frontend/e2e/screenshots/`.
+
 ---
 
 ## Deployment & Live URLs
