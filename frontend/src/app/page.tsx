@@ -12,6 +12,7 @@ import {
   Copy,
   Download,
   FileText,
+  Info,
   Loader2,
   Play,
   RotateCw,
@@ -22,6 +23,7 @@ import {
   ThumbsDown,
   ThumbsUp,
   Upload,
+  X,
   Zap,
 } from "lucide-react";
 import { PathwayGraph } from "@/components/PathwayGraph";
@@ -228,6 +230,7 @@ export default function NeuroRouteDashboard() {
   const [sharedTraceUrl, setSharedTraceUrl] = useState<boolean>(false);
   const [wakingTimedOut, setWakingTimedOut] = useState<boolean>(false);
   const [retryAction, setRetryAction] = useState<(() => void) | null>(null);
+  const [howItWorksOpen, setHowItWorksOpen] = useState<boolean>(false);
   const offlineSinceRef = useRef<number | null>(null);
 
   const loadInitialData = useCallback(async () => {
@@ -533,6 +536,9 @@ export default function NeuroRouteDashboard() {
               <h1 className="text-sm font-semibold tracking-tight text-zinc-100">
                 NeuroRoute — Self-Optimizing AI Inference
               </h1>
+              <p className="text-xs text-zinc-300">
+                Routes each query to the cheapest model that can answer it, checks confidence, verifies with tools, and escalates when unsure.
+              </p>
               <p className="text-[11px] text-zinc-500">
                 SNH-AI-02 Observability Console · Default gate 0.75 · adaptive per category
               </p>
@@ -540,6 +546,14 @@ export default function NeuroRouteDashboard() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] tabular-nums">
+            <button
+              type="button"
+              onClick={() => setHowItWorksOpen(true)}
+              className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-[#111113] px-2.5 py-1 font-sans text-xs font-medium text-zinc-300 transition hover:border-zinc-600 hover:text-zinc-100"
+            >
+              <Info className="h-3.5 w-3.5 text-sky-400" />
+              How it works
+            </button>
             {health ? (
               <>
                 <span
@@ -728,13 +742,26 @@ export default function NeuroRouteDashboard() {
           )}
 
           <form onSubmit={handleInfer} className="space-y-3">
-            <textarea
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              rows={2}
-              placeholder="Enter an inference query…"
-              className="w-full rounded-lg border border-zinc-800 bg-[#09090B] px-3.5 py-2.5 text-sm text-zinc-100 placeholder-zinc-600 focus:border-zinc-500 focus:outline-none"
-            />
+            <div>
+              <textarea
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                    e.preventDefault();
+                    if (!inferLoading && query.trim() && health) {
+                      void handleInfer();
+                    }
+                  }
+                }}
+                rows={2}
+                placeholder="Enter an inference query…"
+                className="w-full rounded-lg border border-zinc-800 bg-[#09090B] px-3.5 py-2.5 text-sm text-zinc-100 placeholder-zinc-600 focus:border-zinc-500 focus:outline-none"
+              />
+              <p className="mt-1 text-[11px] text-zinc-400">
+                Ctrl/⌘ + Enter to run
+              </p>
+            </div>
 
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex-1 space-y-1">
@@ -1380,6 +1407,85 @@ export default function NeuroRouteDashboard() {
           trainingRouter={trainingRouter}
         />
       </main>
+
+      {howItWorksOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+          onClick={() => setHowItWorksOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="How NeuroRoute works"
+            className="w-full max-w-lg space-y-4 rounded-xl border border-zinc-800 bg-[#111113] p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
+              <div className="flex items-center gap-2">
+                <Info className="h-4 w-4 text-sky-400" />
+                <h2 className="text-sm font-semibold text-zinc-100">
+                  How NeuroRoute Works
+                </h2>
+              </div>
+              <button
+                type="button"
+                aria-label="Close How it works"
+                onClick={() => setHowItWorksOpen(false)}
+                className="rounded-md p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <ol className="space-y-2 text-xs text-zinc-300">
+              <li>
+                <span className="font-semibold text-zinc-100">1. Input &amp; Cache:</span>{" "}
+                Checks exact and semantic memory for an instant zero-token answer before calling any model.
+              </li>
+              <li>
+                <span className="font-semibold text-zinc-100">2. Estimator:</span>{" "}
+                Scores complexity, risk, RAG signals, and your budget slider to pick an initial pathway.
+              </li>
+              <li>
+                <span className="font-semibold text-zinc-100">3. Pathway / Tools:</span>{" "}
+                Executes the fast model, local TF-IDF RAG retrieval, or deep reasoner with the Python AST sandbox.
+              </li>
+              <li>
+                <span className="font-semibold text-zinc-100">4. Confidence Gate:</span>{" "}
+                Compares calibrated confidence against the category&apos;s adaptive threshold (default 0.75).
+              </li>
+              <li>
+                <span className="font-semibold text-zinc-100">5. Escalation / Verifier:</span>{" "}
+                Upgrades unsure answers to a stronger tier (up to 2 hops) and runs a secondary verifier on high-risk queries.
+              </li>
+              <li>
+                <span className="font-semibold text-zinc-100">6. Output &amp; Trace:</span>{" "}
+                Returns the answer, citations, cost/latency savings vs. Fixed Heavy, and persists the trace for replay.
+              </li>
+            </ol>
+
+            <div className="border-t border-zinc-800 pt-3">
+              <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                Route Color Legend
+              </div>
+              <div className="flex flex-wrap gap-2 font-mono text-[11px]">
+                <span className="rounded border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-emerald-300">
+                  emerald = fast
+                </span>
+                <span className="rounded border border-sky-500/35 bg-sky-500/15 px-2 py-0.5 text-sky-300">
+                  sky = RAG
+                </span>
+                <span className="rounded border border-violet-500/35 bg-violet-500/15 px-2 py-0.5 text-violet-300">
+                  violet = high-risk
+                </span>
+                <span className="rounded border border-amber-500/35 bg-amber-500/15 px-2 py-0.5 text-amber-300">
+                  amber = escalation
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
