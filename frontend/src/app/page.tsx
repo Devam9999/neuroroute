@@ -473,7 +473,7 @@ export default function NeuroRouteDashboard() {
                   }
                   className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 ${
                     health.mode === "degraded"
-                      ? "border-amber-500/40 bg-amber-500/15 text-amber-300"
+                      ? "border-amber-500/40 bg-amber-500/10 text-amber-300"
                       : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
                   }`}
                 >
@@ -869,12 +869,33 @@ export default function NeuroRouteDashboard() {
               </div>
             </div>
 
+            {result.execution_mode === "simulated" && (
+              <div
+                title={result.fallback_reason || undefined}
+                className="mb-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-200"
+              >
+                <div className="font-medium text-amber-300">
+                  Demo mode: model output is simulated (no live LLM call).
+                </div>
+                {result.fallback_reason && (
+                  <div className="mt-0.5 text-[11px] text-amber-300/80">
+                    {result.fallback_reason}
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
               {/* Model Final Answer */}
               <div className="rounded-lg border border-zinc-800/80 bg-[#09090B]/90 p-3.5 lg:col-span-2">
                 <div className="mb-1.5 flex items-center justify-between">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
                     {lastUsedSchema ? "Structured JSON Output" : "Final Answer"}
+                    {result.execution_mode === "simulated" && (
+                      <span className="ml-1.5 font-normal lowercase text-amber-300/90">
+                        (simulated)
+                      </span>
+                    )}
                   </span>
                   {lastUsedSchema && (
                     <button
@@ -905,7 +926,13 @@ export default function NeuroRouteDashboard() {
                     <code>{renderHighlightedJson(result.answer)}</code>
                   </pre>
                 ) : (
-                  <p className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-100">
+                  <p
+                    className={`whitespace-pre-wrap text-sm leading-relaxed ${
+                      result.execution_mode === "simulated"
+                        ? "text-zinc-400"
+                        : "text-zinc-100"
+                    }`}
+                  >
                     {result.answer}
                   </p>
                 )}
