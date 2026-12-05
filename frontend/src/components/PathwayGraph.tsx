@@ -211,8 +211,17 @@ export function PathwayGraph({
             </span>
           )}
           {result?.cache_hit && (
-            <span className="rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[11px] font-medium text-emerald-300">
-              CACHE HIT · 0 TOKENS
+            <span
+              title={
+                result.cache_type === "semantic" && result.cached_query
+                  ? `Matched cached query: "${result.cached_query}"`
+                  : undefined
+              }
+              className="rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[11px] font-medium text-emerald-300"
+            >
+              {result.cache_type === "semantic"
+                ? `SEMANTIC HIT ${(result.cache_similarity ?? 0).toFixed(2)}`
+                : "CACHE HIT · 0 tokens · $0"}
             </span>
           )}
         </div>
@@ -252,7 +261,10 @@ export function PathwayGraph({
           let cardClass =
             "border-zinc-800/80 bg-[#09090B]/80 text-zinc-400";
           if (result) {
-            if (skipped) {
+            if (stage.id === "input" && result.cache_hit) {
+              cardClass =
+                "border-emerald-500/50 bg-emerald-500/[0.10] text-emerald-100";
+            } else if (skipped) {
               cardClass =
                 "border-zinc-800/50 bg-zinc-950/30 text-zinc-600 opacity-45";
             } else if (active) {
@@ -288,13 +300,17 @@ export function PathwayGraph({
                   {stage.label}
                 </div>
                 <div className="mt-0.5 text-[11px] opacity-70">
-                  {stage.id === "confidence"
-                    ? (() => {
-                        const activeThreshold = result?.active_threshold ?? 0.75;
-                        const isLearned = Math.abs(activeThreshold - 0.75) > 1e-6;
-                        return `Threshold ≥ ${activeThreshold.toFixed(2)}${isLearned ? " (learned)" : ""}`;
-                      })()
-                    : stage.subtitle}
+                  {stage.id === "input" && result?.cache_hit
+                    ? result.cache_type === "semantic"
+                      ? `SEMANTIC HIT ${(result.cache_similarity ?? 0).toFixed(2)}`
+                      : "CACHE HIT · 0 tokens · $0"
+                    : stage.id === "confidence"
+                      ? (() => {
+                          const activeThreshold = result?.active_threshold ?? 0.75;
+                          const isLearned = Math.abs(activeThreshold - 0.75) > 1e-6;
+                          return `Threshold ≥ ${activeThreshold.toFixed(2)}${isLearned ? " (learned)" : ""}`;
+                        })()
+                      : stage.subtitle}
                 </div>
               </button>
 

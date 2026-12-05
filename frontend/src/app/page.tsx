@@ -354,9 +354,10 @@ export default function NeuroRouteDashboard() {
     };
   }, [health, loadInitialData]);
 
-  const handleInfer = async (e?: React.FormEvent) => {
+  const handleInfer = async (e?: React.FormEvent, overrideQuery?: string) => {
     e?.preventDefault();
-    if (!query.trim()) return;
+    const targetQuery = (overrideQuery ?? query).trim();
+    if (!targetQuery) return;
     let parsedSchema: Record<string, unknown> | undefined;
     if (schemaText.trim()) {
       try {
@@ -395,7 +396,7 @@ export default function NeuroRouteDashboard() {
       const parsedCost = parseFloat(maxCostUsd);
       const parsedLat = parseFloat(maxLatencyMs);
       const reqPayload: InferRequest = {
-        query: query.trim(),
+        query: targetQuery,
         budget_preference: budget,
         ...(sessionId ? { session_id: sessionId } : {}),
         ...(parsedSchema ? { response_schema: parsedSchema } : {}),
@@ -1105,29 +1106,43 @@ export default function NeuroRouteDashboard() {
                       </span>
                     )}
                   </span>
-                  {lastUsedSchema && (
+                  <div className="flex items-center gap-1.5">
                     <button
                       type="button"
+                      disabled={inferLoading || !health}
                       onClick={() => {
-                        void navigator.clipboard?.writeText(result.answer);
-                        setCopiedJson(true);
-                        setTimeout(() => setCopiedJson(false), 1800);
+                        setQuery(result.query);
+                        void handleInfer(undefined, result.query);
                       }}
-                      className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-[#111113] px-2 py-0.5 text-[11px] text-zinc-300 transition hover:border-zinc-600"
+                      className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-[#111113] px-2 py-0.5 text-[11px] text-zinc-300 transition hover:border-zinc-600 hover:text-zinc-100 disabled:opacity-50"
                     >
-                      {copiedJson ? (
-                        <>
-                          <Check className="h-3 w-3 text-emerald-400" />
-                          Copied
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-3 w-3" />
-                          Copy JSON
-                        </>
-                      )}
+                      <RotateCw className="h-3 w-3" />
+                      Run again
                     </button>
-                  )}
+                    {lastUsedSchema && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(result.answer);
+                          setCopiedJson(true);
+                          setTimeout(() => setCopiedJson(false), 1800);
+                        }}
+                        className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-[#111113] px-2 py-0.5 text-[11px] text-zinc-300 transition hover:border-zinc-600"
+                      >
+                        {copiedJson ? (
+                          <>
+                            <Check className="h-3 w-3 text-emerald-400" />
+                            Copied
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3 w-3" />
+                            Copy JSON
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
                 </div>
                 {lastUsedSchema ? (
                   <pre className="overflow-x-auto rounded-md border border-zinc-800 bg-[#111113] p-3 font-mono text-xs leading-relaxed text-zinc-200">
