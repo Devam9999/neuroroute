@@ -1476,6 +1476,47 @@ export default function NeuroRouteDashboard() {
         />
       </main>
 
+      <footer className="border-t border-zinc-800/80 bg-[#09090B] py-4">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 text-xs text-zinc-400">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-medium text-zinc-300">
+              SNH&apos;26 · AI Track · SNH-AI-02
+            </span>
+            <span>·</span>
+            <span className="font-mono text-zinc-400">TEAM_NAME</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-3 font-mono text-[11px]">
+            <a
+              href="https://github.com/Devam9999/neuroroute"
+              target="_blank"
+              rel="noreferrer"
+              className="text-zinc-300 underline decoration-zinc-700 underline-offset-4 hover:text-white"
+            >
+              GitHub
+            </a>
+            <a
+              href={`${process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") || "https://neuroroute-8u3o.onrender.com"}/docs`}
+              target="_blank"
+              rel="noreferrer"
+              className="text-zinc-300 underline decoration-zinc-700 underline-offset-4 hover:text-white"
+            >
+              API Docs
+            </a>
+            <span
+              className={`rounded border px-2 py-0.5 ${
+                health?.mode === "degraded"
+                  ? "border-amber-500/40 bg-amber-500/10 text-amber-300"
+                  : (health?.mode ?? result?.execution_mode) === "live"
+                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                    : "border-zinc-700 bg-zinc-900 text-zinc-300"
+              }`}
+            >
+              mode: {health?.mode ?? result?.execution_mode ?? "simulated"}
+            </span>
+          </div>
+        </div>
+      </footer>
+
       {howItWorksOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"

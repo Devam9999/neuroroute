@@ -1,10 +1,32 @@
 import type { Metadata } from "next";
 import "./globals.css";
 
+const SITE_TITLE = "NeuroRoute — AI Systems Observability Console";
+const SITE_DESCRIPTION =
+  "Routes each query to the cheapest model that can answer it, checks confidence, verifies with tools, and escalates when unsure.";
+
 export const metadata: Metadata = {
-  title: "NeuroRoute — AI Systems Observability Console",
-  description:
-    "Self-optimizing AI inference routing, confidence-gated escalation, and baseline telemetry.",
+  metadataBase: new URL("https://neuroroute-9645.vercel.app"),
+  title: SITE_TITLE,
+  description: SITE_DESCRIPTION,
+  icons: {
+    icon: "/favicon.svg",
+  },
+  alternates: {
+    canonical: "https://neuroroute-9645.vercel.app",
+  },
+  openGraph: {
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    url: "https://neuroroute-9645.vercel.app",
+    images: ["/og.png"],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    images: ["/og.png"],
+  },
 };
 
 export default function RootLayout({
