@@ -15,6 +15,8 @@ interface TelemetryChartsProps {
   policyHistory?: PolicyHistoryEntry[];
   routerStatus?: RouterStatusResponse | null;
   benchmark: BenchmarkResponse | null;
+  benchmarkError?: { message: string; raw: string } | null;
+  onRetryBenchmark?: () => void;
   onResetPolicy?: () => void;
   resettingPolicy?: boolean;
   policyError?: string | null;
@@ -140,6 +142,8 @@ export function TelemetryCharts({
   policyHistory = [],
   routerStatus = null,
   benchmark,
+  benchmarkError = null,
+  onRetryBenchmark,
   onResetPolicy,
   resettingPolicy = false,
   policyError = null,
@@ -149,6 +153,7 @@ export function TelemetryCharts({
   const [traceFilter, setTraceFilter] = useState<TraceFilter>("all");
   const [adminKeyInput, setAdminKeyInput] = useState<string>("");
   const [confirmingReset, setConfirmingReset] = useState<boolean>(false);
+  const [showBenchDetails, setShowBenchDetails] = useState<boolean>(false);
 
   useEffect(() => {
     setAdminKeyInput(getAdminKey());
@@ -462,6 +467,45 @@ export function TelemetryCharts({
           </table>
         </div>
       </div>
+
+      {/* Benchmark Error Banner (preserves previous benchmark result) */}
+      {benchmarkError && (
+        <div
+          role="alert"
+          aria-live="polite"
+          className="space-y-2 rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-300"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>{benchmarkError.message}</span>
+            <div className="flex items-center gap-2">
+              {benchmarkError.raw &&
+                benchmarkError.raw !== benchmarkError.message && (
+                  <button
+                    type="button"
+                    onClick={() => setShowBenchDetails((prev) => !prev)}
+                    className="text-[11px] underline decoration-rose-400/60 underline-offset-2 hover:text-rose-200"
+                  >
+                    {showBenchDetails ? "Hide details" : "Details"}
+                  </button>
+                )}
+              {onRetryBenchmark && (
+                <button
+                  type="button"
+                  onClick={onRetryBenchmark}
+                  className="rounded border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[11px] font-medium text-rose-200 hover:bg-rose-500/25"
+                >
+                  Retry
+                </button>
+              )}
+            </div>
+          </div>
+          {showBenchDetails && (
+            <pre className="overflow-x-auto rounded border border-rose-500/25 bg-[#09090B] p-2 font-mono text-[11px] text-rose-200/90">
+              {benchmarkError.raw}
+            </pre>
+          )}
+        </div>
+      )}
 
       {/* Benchmark Suite Results */}
       {benchmark && (

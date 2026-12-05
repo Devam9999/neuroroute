@@ -47,7 +47,16 @@ function mapApiError(err: unknown, status?: number, rawText?: string): ApiError 
     return new ApiError("Server error. Please retry.", raw, status);
   }
   if (status !== undefined) {
-    return new ApiError(`API ${status}: ${raw}`, raw, status);
+    let friendly = "Request could not be completed. Please check your input.";
+    try {
+      const parsed = JSON.parse(raw) as { detail?: unknown };
+      if (typeof parsed?.detail === "string" && parsed.detail.trim()) {
+        friendly = parsed.detail.trim();
+      }
+    } catch {
+      // Keep friendly fallback while preserving raw message
+    }
+    return new ApiError(friendly, `HTTP ${status}: ${raw}`, status);
   }
   const isNetworkOrAbort =
     (err instanceof DOMException && err.name === "AbortError") ||
@@ -60,6 +69,21 @@ function mapApiError(err: unknown, status?: number, rawText?: string): ApiError 
     );
   }
   return new ApiError(raw, raw);
+}
+
+export function toFriendlyError(
+  err: unknown,
+  fallback = "Request failed. Please retry."
+): { message: string; raw: string } {
+  if (err instanceof ApiError) {
+    return { message: err.message, raw: err.rawMessage };
+  }
+  if (err instanceof Error) {
+    const mapped = mapApiError(err);
+    return { message: mapped.message || fallback, raw: err.message };
+  }
+  const raw = String(err || fallback);
+  return { message: fallback, raw };
 }
 
 function generateSessionId(): string {
@@ -294,13 +318,23 @@ export function fetchTrace(traceId: string): Promise<InferResponse> {
 export async function uploadDoc(file: File): Promise<DocUploadResponse> {
   const form = new FormData();
   form.append("file", file);
-  const res = await fetch(`${API_BASE}/api/docs/upload`, {
-    method: "POST",
-    body: form,
-  });
-  if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    throw new Error(`Upload ${res.status}: ${text || res.statusText}`);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), SHORT_TIMEOUT_MS);
+  try {
+    const res = await fetch(`${API_BASE}/api/docs/upload`, {
+      method: "POST",
+      signal: controller.signal,
+      body: form,
+    });
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      throw mapApiError(null, res.status, text || res.statusText);
+    }
+    return (await res.json()) as DocUploadResponse;
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
+    throw mapApiError(err);
+  } finally {
+    clearTimeout(timer);
   }
-  return (await res.json()) as DocUploadResponse;
 }

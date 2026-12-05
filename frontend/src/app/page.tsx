@@ -43,6 +43,7 @@ import {
   runInference,
   streamInference,
   submitFeedback,
+  toFriendlyError,
   trainRouter,
   uploadDoc,
 } from "@/lib/api";
@@ -202,7 +203,12 @@ export default function NeuroRouteDashboard() {
   );
   const [resettingPolicy, setResettingPolicy] = useState(false);
   const [trainingRouter, setTrainingRouter] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; raw: string } | null>(null);
+  const [showErrorDetails, setShowErrorDetails] = useState<boolean>(false);
+  const [benchmarkError, setBenchmarkError] = useState<{
+    message: string;
+    raw: string;
+  } | null>(null);
   const [result, setResult] = useState<InferResponse | null>(null);
   const [streamingSteps, setStreamingSteps] = useState<StepTrace[]>([]);
   const [streamingAnswer, setStreamingAnswer] = useState<string>("");
@@ -304,9 +310,8 @@ export default function NeuroRouteDashboard() {
           void markOnlineAndRefresh();
         })
         .catch((err) => {
-          setError(
-            err instanceof Error ? err.message : "Failed to load shared trace"
-          );
+          setShowErrorDetails(false);
+          setError(toFriendlyError(err, "Failed to load shared trace."));
         });
     }
   }, [loadInitialData, markOnlineAndRefresh]);
@@ -382,6 +387,7 @@ export default function NeuroRouteDashboard() {
 
     setInferLoading(true);
     setError(null);
+    setShowErrorDetails(false);
     setExpandedDocs({});
     setShowWeakMatches(false);
     setVerdictExpanded(false);
@@ -431,7 +437,8 @@ export default function NeuroRouteDashboard() {
       setPolicyHistory(updatedHist.history);
       void markOnlineAndRefresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Inference failed");
+      setShowErrorDetails(false);
+      setError(toFriendlyError(err, "Inference failed. Please retry."));
       setRetryAction(() => () => void handleInfer());
     } finally {
       setInferLoading(false);
@@ -441,14 +448,14 @@ export default function NeuroRouteDashboard() {
   const handleBenchmark = async () => {
     setBenchLoading(true);
     setError(null);
+    setBenchmarkError(null);
     setRetryAction(null);
     try {
       const res = await runBenchmark(benchmarkMode);
       setBenchmark(res);
       void markOnlineAndRefresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Benchmark failed");
-      setRetryAction(() => () => void handleBenchmark());
+      setBenchmarkError(toFriendlyError(err, "Benchmark failed. Please retry."));
     } finally {
       setBenchLoading(false);
     }
@@ -472,11 +479,11 @@ export default function NeuroRouteDashboard() {
       const msg =
         err instanceof ApiError && err.status === 401
           ? "Admin key required"
-          : err instanceof Error
-            ? err.message
-            : "Policy reset failed";
+          : toFriendlyError(err, "Policy reset failed. Please retry.").message;
+      const friendly = toFriendlyError(err, "Policy reset failed. Please retry.");
       setPolicyError(msg);
-      setError(msg);
+      setShowErrorDetails(false);
+      setError({ message: msg, raw: friendly.raw });
     } finally {
       setResettingPolicy(false);
     }
@@ -489,7 +496,8 @@ export default function NeuroRouteDashboard() {
       const updated = await trainRouter();
       setRouterStatus(updated);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Router training failed");
+      setShowErrorDetails(false);
+      setError(toFriendlyError(err, "Router training failed. Please retry."));
     } finally {
       setTrainingRouter(false);
     }
@@ -527,7 +535,8 @@ export default function NeuroRouteDashboard() {
       setTelemetry(updatedTel);
       setPolicyHistory(updatedHist.history);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Feedback failed");
+      setShowErrorDetails(false);
+      setError(toFriendlyError(err, "Feedback submission failed. Please retry."));
     }
   };
 
@@ -543,7 +552,7 @@ export default function NeuroRouteDashboard() {
         `Indexed ${res.doc.filename} (${res.doc.chunk_count} chunks, ${res.total_docs} docs total).`
       );
     } catch (err) {
-      setDocUploadMsg(err instanceof Error ? err.message : "Upload failed");
+      setDocUploadMsg(toFriendlyError(err, "Document upload failed.").message);
     } finally {
       setUploadingDoc(false);
     }
@@ -899,24 +908,43 @@ export default function NeuroRouteDashboard() {
             <div
               role="alert"
               aria-live="polite"
-              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-300"
+              className="space-y-2 rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-300"
             >
-              <span>{error}</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setError(null);
-                  if (retryAction) {
-                    retryAction();
-                  } else {
-                    void loadInitialData();
-                  }
-                }}
-                className="inline-flex items-center gap-1 rounded border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[11px] font-medium text-rose-200 transition hover:bg-rose-500/25"
-              >
-                <RotateCw className="h-3 w-3" />
-                Retry
-              </button>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>{error.message}</span>
+                <div className="flex items-center gap-2">
+                  {error.raw && error.raw !== error.message && (
+                    <button
+                      type="button"
+                      onClick={() => setShowErrorDetails((prev) => !prev)}
+                      className="text-[11px] underline decoration-rose-400/60 underline-offset-2 hover:text-rose-200"
+                    >
+                      {showErrorDetails ? "Hide details" : "Details"}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError(null);
+                      setShowErrorDetails(false);
+                      if (retryAction) {
+                        retryAction();
+                      } else {
+                        void loadInitialData();
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 rounded border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[11px] font-medium text-rose-200 transition hover:bg-rose-500/25"
+                  >
+                    <RotateCw className="h-3 w-3" />
+                    Retry
+                  </button>
+                </div>
+              </div>
+              {showErrorDetails && (
+                <pre className="overflow-x-auto rounded border border-rose-500/25 bg-[#09090B] p-2 font-mono text-[11px] text-rose-200/90">
+                  {error.raw}
+                </pre>
+              )}
             </div>
           )}
         </section>
@@ -1468,6 +1496,8 @@ export default function NeuroRouteDashboard() {
           policyHistory={policyHistory}
           routerStatus={routerStatus}
           benchmark={benchmark}
+          benchmarkError={benchmarkError}
+          onRetryBenchmark={() => void handleBenchmark()}
           onResetPolicy={handleResetPolicy}
           resettingPolicy={resettingPolicy}
           policyError={policyError}
