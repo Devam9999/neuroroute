@@ -28,6 +28,7 @@ class InferRequest(BaseModel):
     max_latency_ms: float | None = Field(default=None, gt=0.0)
     session_id: str | None = None
     history: list[ChatMessage] | None = None
+    response_schema: dict[str, Any] | None = None
 
 
 class StepTrace(BaseModel):

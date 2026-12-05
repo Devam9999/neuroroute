@@ -124,6 +124,7 @@ class LLMClient:
         force_simulation: bool = False,
         simulate_delay: bool = True,
         hallucination_check: bool = True,
+        response_schema: dict[str, Any] | None = None,
     ) -> LLMResult:
         """Execute inference via Gemini API or fall back to deterministic simulation."""
         spec = MODEL_SPECS[tier]
@@ -139,7 +140,8 @@ class LLMClient:
             method = settings.confidence_method
             try:
                 if (
-                    method == "self_consistency"
+                    response_schema is None
+                    and method == "self_consistency"
                     and hallucination_check
                     and tier in {"fast", "moderate"}
                 ):
@@ -150,7 +152,15 @@ class LLMClient:
                     )
 
                 effective_instruction = system_instruction
-                if method == "self_rating":
+                if response_schema is not None:
+                    schema_hint = (
+                        "Return ONLY valid JSON conforming strictly to this JSON Schema:\n"
+                        f"{json.dumps(response_schema)}"
+                    )
+                    effective_instruction = (
+                        f"{system_instruction.strip()}\n{schema_hint}".strip()
+                    )
+                elif method == "self_rating":
                     rating_hint = (
                         "End your reply with a final line exactly: CONFIDENCE: <0.00-1.00>"
                     )
@@ -164,10 +174,16 @@ class LLMClient:
                     if effective_instruction
                     else prompt
                 )
-                response = self._client.models.generate_content(
-                    model=spec.model_id,
-                    contents=full_prompt,
-                )
+                gen_kwargs: dict[str, Any] = {
+                    "model": spec.model_id,
+                    "contents": full_prompt,
+                }
+                if response_schema is not None and genai_types is not None:
+                    gen_kwargs["config"] = genai_types.GenerateContentConfig(
+                        response_mime_type="application/json",
+                        response_schema=response_schema,
+                    )
+                response = self._client.models.generate_content(**gen_kwargs)
                 elapsed_ms = (time.perf_counter() - start) * 1000.0
                 text = (getattr(response, "text", None) or "").strip()
                 if not text:
@@ -182,7 +198,7 @@ class LLMClient:
                     getattr(usage, "candidates_token_count", 0)
                     or max(20, len(text.split()) * 2)
                 )
-                if method == "self_rating":
+                if response_schema is None and method == "self_rating":
                     text, confidence = self._parse_self_rating(text)
                     used_method = "self_rating"
                 else:
@@ -234,6 +250,7 @@ class LLMClient:
                     fallback_reason=f"Gemini fallback: {type(exc).__name__}",
                     simulate_delay=simulate_delay,
                     hallucination_check=hallucination_check,
+                    response_schema=response_schema,
                 )
 
         reason = (
@@ -247,6 +264,7 @@ class LLMClient:
             fallback_reason=reason,
             simulate_delay=simulate_delay,
             hallucination_check=hallucination_check,
+            response_schema=response_schema,
         )
 
     def _simulate(
@@ -256,6 +274,7 @@ class LLMClient:
         fallback_reason: str,
         simulate_delay: bool,
         hallucination_check: bool = True,
+        response_schema: dict[str, Any] | None = None,
     ) -> LLMResult:
         """Deterministic, realistic simulation calibrated to each tier's latency/cost."""
         spec = MODEL_SPECS[tier]
@@ -277,7 +296,11 @@ class LLMClient:
             else 260 + (digest % 120)
         )
 
-        text = self._build_simulated_text(prompt, tier)
+        text = (
+            self._build_simulated_json(prompt, response_schema)
+            if response_schema is not None
+            else self._build_simulated_text(prompt, tier)
+        )
         confidence = self._estimate_confidence(prompt, text, tier)
         sample_texts: tuple[str, str] | None = None
         agreement_score: float | None = None
@@ -431,6 +454,62 @@ class LLMClient:
         if tier == "verifier":
             return 0.95
         return 0.93 if not has_ambiguity else 0.88
+
+    @staticmethod
+    def _sample_from_schema(
+        schema: dict[str, Any], prompt: str, key_name: str = ""
+    ) -> Any:
+        if "enum" in schema and schema["enum"]:
+            return schema["enum"][0]
+        if "const" in schema:
+            return schema["const"]
+        schema_type = schema.get("type")
+        if isinstance(schema_type, list):
+            schema_type = next((t for t in schema_type if t != "null"), schema_type[0])
+        if schema_type == "object" or (schema_type is None and "properties" in schema):
+            props = schema.get("properties") or {}
+            out: dict[str, Any] = {}
+            for prop_key, prop_schema in props.items():
+                if isinstance(prop_schema, dict):
+                    out[prop_key] = LLMClient._sample_from_schema(
+                        prop_schema, prompt, prop_key
+                    )
+            for req_key in schema.get("required") or []:
+                if req_key not in out:
+                    out[req_key] = f"{req_key}: {prompt[:30]}"
+            return out
+        if schema_type == "array":
+            item_schema = schema.get("items")
+            if not isinstance(item_schema, dict):
+                item_schema = {"type": "string"}
+            count = max(1, int(schema.get("minItems", 1)))
+            return [
+                LLMClient._sample_from_schema(item_schema, prompt, key_name)
+                for _ in range(count)
+            ]
+        if schema_type == "integer":
+            val = int(schema.get("minimum", 1))
+            if "maximum" in schema:
+                val = min(val, int(schema["maximum"]))
+            return val
+        if schema_type == "number":
+            val_f = float(schema.get("minimum", 0.9))
+            if "maximum" in schema:
+                val_f = min(val_f, float(schema["maximum"]))
+            return val_f
+        if schema_type == "boolean":
+            return True
+        snippet = prompt.strip().splitlines()[-1][:40]
+        base = f"{key_name}: {snippet}" if key_name else snippet
+        min_len = int(schema.get("minLength", 0))
+        if len(base) < min_len:
+            base = base.ljust(min_len, ".")
+        return base
+
+    @staticmethod
+    def _build_simulated_json(prompt: str, response_schema: dict[str, Any]) -> str:
+        sample = LLMClient._sample_from_schema(response_schema, prompt)
+        return json.dumps(sample, indent=2)
 
     @staticmethod
     def _build_simulated_text(prompt: str, tier: TierName) -> str:

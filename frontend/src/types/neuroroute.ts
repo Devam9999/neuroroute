@@ -16,6 +16,7 @@ export interface InferRequest {
   max_latency_ms?: number | null;
   session_id?: string | null;
   history?: ChatMessage[] | null;
+  response_schema?: Record<string, unknown> | null;
 }
 
 export interface StepTrace {

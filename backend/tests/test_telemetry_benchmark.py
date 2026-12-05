@@ -427,3 +427,92 @@ def test_multi_turn_session_memory_resolves_context(
         d2 = t2.json()
         assert "75" in d2["answer"]
         assert any(t["result"] == 75.0 for t in d2["tool_outputs"])
+
+
+def test_structured_output_validates_against_schema(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+    import jsonschema
+
+    test_db = tmp_path / "structured_ok.db"
+    monkeypatch.setattr(database, "settings", replace(settings, db_path=test_db))
+
+    schema = {
+        "type": "object",
+        "required": ["summary", "count", "tags"],
+        "properties": {
+            "summary": {"type": "string"},
+            "count": {"type": "integer"},
+            "tags": {"type": "array", "items": {"type": "string"}},
+        },
+    }
+
+    with TestClient(app) as client:
+        resp = client.post(
+            "/api/infer",
+            json={
+                "query": "Summarize the capital of France",
+                "force_simulation": True,
+                "response_schema": schema,
+            },
+        )
+        assert resp.status_code == 200
+        body = resp.json()
+        parsed = json.loads(body["answer"])
+        jsonschema.validate(instance=parsed, schema=schema)
+        assert any(
+            s["node_type"] == "schema" and s["status"] == "completed"
+            for s in body["steps"]
+        )
+
+
+def test_structured_output_escalates_on_validation_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+    import jsonschema
+    import router as router_mod
+
+    test_db = tmp_path / "structured_escalate.db"
+    monkeypatch.setattr(database, "settings", replace(settings, db_path=test_db))
+
+    schema = {
+        "type": "object",
+        "required": ["city", "population_millions"],
+        "properties": {
+            "city": {"type": "string"},
+            "population_millions": {"type": "number"},
+        },
+    }
+
+    real_generate = router_mod.llm_client.generate
+
+    def flaky_generate(*args, **kwargs):
+        tier = kwargs.get("tier")
+        res = real_generate(*args, **kwargs)
+        if tier == "fast":
+            res = replace(res, text="{not valid json")
+        return res
+
+    monkeypatch.setattr(router_mod.llm_client, "generate", flaky_generate)
+
+    with TestClient(app) as client:
+        resp = client.post(
+            "/api/infer",
+            json={
+                "query": "What is the capital of France?",
+                "force_simulation": True,
+                "response_schema": schema,
+            },
+        )
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["escalated"] is True
+        assert body["route"] == "moderate"
+        parsed = json.loads(body["answer"])
+        jsonschema.validate(instance=parsed, schema=schema)
+        schema_steps = [s for s in body["steps"] if s["node_type"] == "schema"]
+        assert len(schema_steps) == 2
+        assert schema_steps[0]["status"] == "escalated"
+        assert schema_steps[1]["status"] == "completed"

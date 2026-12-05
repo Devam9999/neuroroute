@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from typing import Any, Iterator
+
+import jsonschema
 
 from config import settings
 from database import (
@@ -84,6 +87,24 @@ def _resolve_contextual_math_query(
     return query
 
 
+def _validate_json_schema(
+    raw_text: str, schema: dict[str, Any]
+) -> tuple[bool, str, str]:
+    """Parse raw model output as JSON and validate against a JSON Schema."""
+    cleaned = re.sub(
+        r"^```(?:json)?\s*|\s*```$", "", raw_text.strip(), flags=re.IGNORECASE
+    ).strip()
+    try:
+        parsed = json.loads(cleaned)
+    except json.JSONDecodeError as exc:
+        return False, f"Invalid JSON: {exc.msg}", raw_text
+    try:
+        jsonschema.validate(instance=parsed, schema=schema)
+    except (jsonschema.ValidationError, jsonschema.SchemaError) as exc:
+        return False, f"Schema validation error: {exc.message}", raw_text
+    return True, "JSON schema validation passed", json.dumps(parsed, indent=2)
+
+
 def _cache_key(
     query: str,
     budget_preference: float,
@@ -93,12 +114,13 @@ def _cache_key(
     max_cost_usd: float | None = None,
     max_latency_ms: float | None = None,
     history_hash: str = "",
+    schema_hash: str = "",
 ) -> str:
     normalized = re.sub(r"\s+", " ", query.strip().lower())
     return (
         f"{normalized}|{round(budget_preference, 2):.2f}"
         f"|{int(force_simulation)}|{int(use_learned_policy)}|{int(hallucination_check)}"
-        f"|{max_cost_usd}|{max_latency_ms}|{history_hash}"
+        f"|{max_cost_usd}|{max_latency_ms}|{history_hash}|{schema_hash}"
     )
 
 
@@ -215,6 +237,14 @@ def iter_inference(
         else ""
     )
 
+    schema_hash = (
+        hashlib.sha256(
+            json.dumps(request.response_schema, sort_keys=True).encode("utf-8")
+        ).hexdigest()[:12]
+        if request.response_schema is not None
+        else ""
+    )
+
     effective_use_cache = use_cache and force_route is None
     cache_key = _cache_key(
         request.query,
@@ -225,6 +255,7 @@ def iter_inference(
         request.max_cost_usd,
         request.max_latency_ms,
         history_hash=history_hash,
+        schema_hash=schema_hash,
     )
     if effective_use_cache and use_learned_policy:
         cached = get_cached_payload(cache_key)
@@ -351,6 +382,7 @@ def iter_inference(
         and use_learned_policy
         and policy_category != "math_logic"
         and not history_turns
+        and request.response_schema is None
     ):
         query_embedding = llm_client.embed_text(
             request.query, force_simulation=request.force_simulation
@@ -461,10 +493,13 @@ def iter_inference(
     confidence_method = "heuristic"
     execution_mode = "simulated"
     fallback_reason: str | None = None
+    schema_error_hint: str = ""
 
     for hop in range(3):
+        validation_failed = False
+        validation_detail: str | None = None
         if current_route == "fast":
-            fast_prompt = f"{contextual_query}{tool_context}" if tool_context else contextual_query
+            fast_prompt = f"{contextual_query}{tool_context}{schema_error_hint}"
             llm_res = llm_client.generate(
                 prompt=fast_prompt,
                 tier="fast",
@@ -472,13 +507,19 @@ def iter_inference(
                 force_simulation=request.force_simulation,
                 simulate_delay=simulate_delay,
                 hallucination_check=request.hallucination_check,
+                response_schema=request.response_schema,
             )
             execution_mode = llm_res.execution_mode
             fallback_reason = llm_res.fallback_reason
             total_prompt_tokens += llm_res.prompt_tokens
             total_completion_tokens += llm_res.completion_tokens
             total_cost_usd += llm_res.cost_usd
-            if llm_res.execution_mode == "simulated" and tool_outputs and tool_outputs[-1].success:
+            if (
+                request.response_schema is None
+                and llm_res.execution_mode == "simulated"
+                and tool_outputs
+                and tool_outputs[-1].success
+            ):
                 answer = f"{tool_outputs[-1].expression} = {tool_outputs[-1].result}."
             else:
                 answer = llm_res.text
@@ -546,9 +587,9 @@ def iter_inference(
                 f"[{c.doc_id} | score={c.score}] {c.snippet}" for c in rag_sources
             )
             rag_prompt = (
-                f"Context:\n{context_block}\n\nQuestion: {contextual_query}{tool_context}"
+                f"Context:\n{context_block}\n\nQuestion: {contextual_query}{tool_context}{schema_error_hint}"
                 if context_block
-                else f"{contextual_query}{tool_context}"
+                else f"{contextual_query}{tool_context}{schema_error_hint}"
             )
             llm_res = llm_client.generate(
                 prompt=rag_prompt,
@@ -557,6 +598,7 @@ def iter_inference(
                 force_simulation=request.force_simulation,
                 simulate_delay=simulate_delay,
                 hallucination_check=request.hallucination_check,
+                response_schema=request.response_schema,
             )
             execution_mode = llm_res.execution_mode
             fallback_reason = llm_res.fallback_reason
@@ -564,9 +606,18 @@ def iter_inference(
             total_completion_tokens += llm_res.completion_tokens
             total_cost_usd += llm_res.cost_usd
 
-            if llm_res.execution_mode == "simulated" and tool_outputs and tool_outputs[-1].success:
+            if (
+                request.response_schema is None
+                and llm_res.execution_mode == "simulated"
+                and tool_outputs
+                and tool_outputs[-1].success
+            ):
                 answer = f"{tool_outputs[-1].expression} = {tool_outputs[-1].result}."
-            elif llm_res.execution_mode == "simulated" and rag_sources:
+            elif (
+                request.response_schema is None
+                and llm_res.execution_mode == "simulated"
+                and rag_sources
+            ):
                 answer = (
                     f"Based on {', '.join(c.doc_id for c in rag_sources)}: "
                     f"{rag_sources[0].snippet}"
@@ -625,13 +676,14 @@ def iter_inference(
                         for c in chunks
                     ]
 
-            heavy_prompt = f"{contextual_query}{tool_context}"
+            heavy_prompt = f"{contextual_query}{tool_context}{schema_error_hint}"
             llm_res = llm_client.generate(
                 prompt=heavy_prompt,
                 tier="complex",
                 system_instruction="Perform thorough multi-step reasoning and incorporate any verified tool outputs.",
                 force_simulation=request.force_simulation,
                 simulate_delay=simulate_delay,
+                response_schema=request.response_schema,
             )
             execution_mode = llm_res.execution_mode
             fallback_reason = llm_res.fallback_reason
@@ -639,7 +691,12 @@ def iter_inference(
             total_completion_tokens += llm_res.completion_tokens
             total_cost_usd += llm_res.cost_usd
 
-            if llm_res.execution_mode == "simulated" and tool_outputs and tool_outputs[-1].success:
+            if (
+                request.response_schema is None
+                and llm_res.execution_mode == "simulated"
+                and tool_outputs
+                and tool_outputs[-1].success
+            ):
                 answer = (
                     f"Multi-step analysis complete. Verified calculation: "
                     f"{tool_outputs[-1].expression} = {tool_outputs[-1].result}. "
@@ -746,10 +803,49 @@ def iter_inference(
             confidence_method = "verifier"
             verified = ver_res.verdict == "pass"
 
+        if request.response_schema is not None:
+            schema_ok, val_detail, formatted_json = _validate_json_schema(
+                answer, request.response_schema
+            )
+            if schema_ok:
+                answer = formatted_json
+                add_step(
+                    step_id=f"schema_val_{hop}",
+                    name="JSON Schema Validation",
+                    node_type="schema",
+                    tier=current_route,
+                    latency_ms=1.5,
+                    status="completed",
+                    detail=val_detail,
+                )
+            else:
+                validation_failed = True
+                validation_detail = val_detail
+                schema_error_hint = (
+                    f"\nPrevious output failed JSON schema validation: {val_detail}. "
+                    "Fix and return valid JSON."
+                )
+                add_step(
+                    step_id=f"schema_val_{hop}",
+                    name="JSON Schema Validation",
+                    node_type="schema",
+                    tier=current_route,
+                    latency_ms=1.5,
+                    status="escalated" if current_route != "high_risk" and hop < 2 else "failed",
+                    detail=val_detail,
+                )
+                if current_route == "high_risk":
+                    verified = False
+            yield from flush_steps()
+
         # 5. Confidence Check & Escalation Decision
         should_escalate = (
             current_route != "high_risk"
-            and (confidence < threshold or _has_ambiguity_signal(request.query))
+            and (
+                confidence < threshold
+                or _has_ambiguity_signal(request.query)
+                or validation_failed
+            )
             and hop < 2
         )
         if should_escalate:
@@ -794,7 +890,9 @@ def iter_inference(
                 break
 
             reason = (
-                f"Confidence {confidence:.2f} < {threshold:.2f}"
+                f"Schema validation failed: {validation_detail}"
+                if validation_failed
+                else f"Confidence {confidence:.2f} < {threshold:.2f}"
                 if confidence < threshold
                 else "Ambiguity/uncertainty signal detected; upgrading pathway"
             )

@@ -9,3 +9,4 @@ slowapi>=0.1.9
 numpy>=1.26.0
 scikit-learn>=1.5.0
 joblib>=1.4.0
+jsonschema>=4.20.0

@@ -5,8 +5,11 @@ import {
   Activity,
   BarChart3,
   BookOpen,
+  Braces,
+  Check,
   ChevronDown,
   ChevronRight,
+  Copy,
   Play,
   ShieldAlert,
   Sparkles,
@@ -73,6 +76,57 @@ const PRESETS = [
   },
 ] as const;
 
+const SAMPLE_JSON_SCHEMA = JSON.stringify(
+  {
+    type: "object",
+    required: ["summary", "key_points", "risk_score"],
+    properties: {
+      summary: { type: "string" },
+      key_points: { type: "array", items: { type: "string" } },
+      risk_score: { type: "number" },
+    },
+  },
+  null,
+  2
+);
+
+function renderHighlightedJson(raw: string): React.ReactNode {
+  let formatted = raw;
+  try {
+    formatted = JSON.stringify(JSON.parse(raw), null, 2);
+  } catch {
+    return raw;
+  }
+  const tokenRe =
+    /("(?:\\u[a-fA-F0-9]{4}|\\[^u]|[^\\"])*"(?:\s*:)?|\b(?:true|false|null)\b|-?\d+(?:\.\d+)?(?:[eE][+\-]?\d+)?)/g;
+  const parts: React.ReactNode[] = [];
+  let lastIdx = 0;
+  let match: RegExpExecArray | null;
+  let keyIdx = 0;
+  while ((match = tokenRe.exec(formatted)) !== null) {
+    if (match.index > lastIdx) {
+      parts.push(formatted.slice(lastIdx, match.index));
+    }
+    const token = match[0];
+    let cls = "text-amber-300";
+    if (token.startsWith('"')) {
+      cls = token.endsWith(":") ? "text-sky-300" : "text-emerald-300";
+    } else if (token === "true" || token === "false" || token === "null") {
+      cls = "text-violet-300";
+    }
+    parts.push(
+      <span key={keyIdx++} className={cls}>
+        {token}
+      </span>
+    );
+    lastIdx = tokenRe.lastIndex;
+  }
+  if (lastIdx < formatted.length) {
+    parts.push(formatted.slice(lastIdx));
+  }
+  return parts;
+}
+
 function routeBadgeClass(route: RoutePath): string {
   if (route === "fast") {
     return "border-emerald-500/35 bg-emerald-500/15 text-emerald-300";
@@ -112,6 +166,11 @@ export default function NeuroRouteDashboard() {
   const [feedbackSent, setFeedbackSent] = useState<boolean | null>(null);
   const [sessionId, setSessionId] = useState<string>("");
   const [thread, setThread] = useState<ChatMessage[]>([]);
+  const [schemaOpen, setSchemaOpen] = useState<boolean>(false);
+  const [schemaText, setSchemaText] = useState<string>("");
+  const [schemaError, setSchemaError] = useState<string | null>(null);
+  const [lastUsedSchema, setLastUsedSchema] = useState<boolean>(false);
+  const [copiedJson, setCopiedJson] = useState<boolean>(false);
 
   const loadInitialData = async () => {
     try {
@@ -141,6 +200,28 @@ export default function NeuroRouteDashboard() {
   const handleInfer = async (e?: React.FormEvent) => {
     e?.preventDefault();
     if (!query.trim()) return;
+    let parsedSchema: Record<string, unknown> | undefined;
+    if (schemaText.trim()) {
+      try {
+        const candidate = JSON.parse(schemaText);
+        if (
+          typeof candidate !== "object" ||
+          candidate === null ||
+          Array.isArray(candidate)
+        ) {
+          setSchemaError("JSON schema must be a JSON object.");
+          return;
+        }
+        parsedSchema = candidate as Record<string, unknown>;
+        setSchemaError(null);
+      } catch {
+        setSchemaError("Invalid JSON syntax in schema editor.");
+        return;
+      }
+    } else {
+      setSchemaError(null);
+    }
+
     setInferLoading(true);
     setError(null);
     setExpandedDocs({});
@@ -149,6 +230,8 @@ export default function NeuroRouteDashboard() {
     setStreamingAnswer("");
     setFeedbackNote("");
     setFeedbackSent(null);
+    setCopiedJson(false);
+    setLastUsedSchema(Boolean(parsedSchema));
     try {
       const parsedCost = parseFloat(maxCostUsd);
       const parsedLat = parseFloat(maxLatencyMs);
@@ -156,6 +239,7 @@ export default function NeuroRouteDashboard() {
         query: query.trim(),
         budget_preference: budget,
         ...(sessionId ? { session_id: sessionId } : {}),
+        ...(parsedSchema ? { response_schema: parsedSchema } : {}),
         ...(Number.isFinite(parsedCost) && parsedCost > 0
           ? { max_cost_usd: parsedCost }
           : {}),
@@ -348,12 +432,71 @@ export default function NeuroRouteDashboard() {
             ))}
             <button
               type="button"
+              onClick={() => setSchemaOpen((prev) => !prev)}
+              className={`ml-auto inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition ${
+                schemaOpen || schemaText.trim()
+                  ? "border-sky-500/40 bg-sky-500/10 text-sky-300"
+                  : "border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-zinc-500 hover:text-zinc-100"
+              }`}
+            >
+              <Braces className="h-3.5 w-3.5" />
+              JSON schema
+            </button>
+            <button
+              type="button"
               onClick={handleNewChat}
-              className="ml-auto rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs font-medium text-zinc-300 transition hover:border-zinc-500 hover:text-zinc-100"
+              className="rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs font-medium text-zinc-300 transition hover:border-zinc-500 hover:text-zinc-100"
             >
               New chat
             </button>
           </div>
+
+          {schemaOpen && (
+            <div className="space-y-2 rounded-lg border border-zinc-800 bg-[#09090B] p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+                  Structured Output JSON Schema
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSchemaText(SAMPLE_JSON_SCHEMA);
+                      setSchemaError(null);
+                    }}
+                    className="rounded border border-zinc-800 bg-[#111113] px-2 py-0.5 text-[11px] text-zinc-300 hover:border-zinc-600"
+                  >
+                    Load sample schema
+                  </button>
+                  {schemaText && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSchemaText("");
+                        setSchemaError(null);
+                      }}
+                      className="rounded border border-zinc-800 bg-[#111113] px-2 py-0.5 text-[11px] text-zinc-400 hover:border-zinc-600"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+              </div>
+              <textarea
+                value={schemaText}
+                onChange={(e) => {
+                  setSchemaText(e.target.value);
+                  if (schemaError) setSchemaError(null);
+                }}
+                rows={5}
+                placeholder='{"type": "object", "required": ["answer"], "properties": {"answer": {"type": "string"}}}'
+                className="w-full rounded-md border border-zinc-800 bg-[#111113] p-2.5 font-mono text-xs text-zinc-200 placeholder-zinc-600 focus:border-zinc-500 focus:outline-none"
+              />
+              {schemaError && (
+                <div className="text-xs text-rose-400">{schemaError}</div>
+              )}
+            </div>
+          )}
 
           {thread.length > 0 && (
             <div className="space-y-1.5 rounded-lg border border-zinc-800/80 bg-[#09090B] p-2.5">
@@ -578,12 +721,43 @@ export default function NeuroRouteDashboard() {
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
               {/* Model Final Answer */}
               <div className="rounded-lg border border-zinc-800/80 bg-[#09090B]/90 p-3.5 lg:col-span-2">
-                <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-                  Final Answer
+                <div className="mb-1.5 flex items-center justify-between">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                    {lastUsedSchema ? "Structured JSON Output" : "Final Answer"}
+                  </span>
+                  {lastUsedSchema && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(result.answer);
+                        setCopiedJson(true);
+                        setTimeout(() => setCopiedJson(false), 1800);
+                      }}
+                      className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-[#111113] px-2 py-0.5 text-[11px] text-zinc-300 transition hover:border-zinc-600"
+                    >
+                      {copiedJson ? (
+                        <>
+                          <Check className="h-3 w-3 text-emerald-400" />
+                          Copied
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3 w-3" />
+                          Copy JSON
+                        </>
+                      )}
+                    </button>
+                  )}
                 </div>
-                <p className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-100">
-                  {result.answer}
-                </p>
+                {lastUsedSchema ? (
+                  <pre className="overflow-x-auto rounded-md border border-zinc-800 bg-[#111113] p-3 font-mono text-xs leading-relaxed text-zinc-200">
+                    <code>{renderHighlightedJson(result.answer)}</code>
+                  </pre>
+                ) : (
+                  <p className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-100">
+                    {result.answer}
+                  </p>
+                )}
                 <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-zinc-800/80 pt-2.5">
                   <span className="text-[11px] text-zinc-500">Rate answer:</span>
                   <button
