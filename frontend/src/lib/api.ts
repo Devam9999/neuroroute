@@ -13,8 +13,7 @@ import type {
   TelemetryResponse,
 } from "@/types/neuroroute";
 
-const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") || "http://127.0.0.1:8000";
+const API_BASE = "/backend";
 
 const ADMIN_KEY_STORAGE = "neuroroute_admin_key";
 const SESSION_ID_STORAGE = "neuroroute_session_id";
