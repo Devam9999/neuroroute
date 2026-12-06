@@ -56,6 +56,7 @@ export interface BaselineComparison {
   latency_saved_pct: number;
   cost_saved_usd: number;
   cost_saved_pct: number;
+  basis?: "measured" | "estimated";
 }
 
 export interface ComplexitySummary {
@@ -92,6 +93,8 @@ export interface InferResponse {
   tool_outputs: ToolOutput[];
   verifier_verdict: string | null;
   verified?: boolean;
+  offline_source?: string | null;
+  story?: string[];
   cache_hit?: boolean;
   cache_type?: "exact" | "semantic" | null;
   cache_similarity?: number | null;
@@ -182,6 +185,20 @@ export interface RouterStatusResponse {
   trained_at: string | null;
 }
 
+export interface LatestBenchmark {
+  run_at: string;
+  total_queries: number;
+  accuracy_pct: number;
+  route_breakdown: Record<string, number>;
+  neuroroute_total_cost_usd: number;
+  fixed_total_cost_usd: number;
+  neuroroute_avg_latency_ms: number;
+  fixed_avg_latency_ms: number;
+  cost_saved_pct: number;
+  latency_saved_pct: number;
+  escalation_rate: number;
+}
+
 export interface TelemetryResponse {
   total_requests: number;
   cache_hits?: number;
@@ -194,6 +211,9 @@ export interface TelemetryResponse {
   route_breakdown: Record<string, number>;
   learned_policies?: PolicyCategoryStats[];
   recent_traces: TraceRecord[];
+  latest_benchmark?: LatestBenchmark | null;
+  benchmark_size?: number;
+  benchmark_categories?: Record<string, number>;
 }
 
 export interface BenchmarkQueryResult {

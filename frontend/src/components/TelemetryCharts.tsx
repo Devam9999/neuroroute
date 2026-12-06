@@ -1,9 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Info, RotateCcw } from "lucide-react";
+import { ChevronDown, ChevronUp, Info, RotateCcw } from "lucide-react";
+import { L, type LabelMode } from "@/content/explain";
 import { useViewMode } from "@/context/ViewModeContext";
 import { getAdminKey, setAdminKey } from "@/lib/api";
+import { fmtConfidence, fmtMoney, fmtPct, fmtRoute, fmtTime, plural } from "@/lib/format";
+import { hasEnoughData, needMoreRequestsText } from "@/lib/stats";
 import type {
   BenchmarkResponse,
   PolicyHistoryEntry,
@@ -27,37 +30,57 @@ interface TelemetryChartsProps {
 
 type TraceFilter = "all" | "fast" | "moderate" | "high_risk" | "escalated";
 
+function getPolicyCategoryLabel(category: string, mode: LabelMode): string {
+  if (category === "simple") return L("catSimple", mode);
+  if (category === "rag_policy") return L("catRag", mode);
+  if (category === "math_logic") return L("catMath", mode);
+  if (category === "ambiguous") return L("catAmbiguous", mode);
+  return category;
+}
+
 function StackedComparisonBar({
   label,
   neuroLabel,
   fixedLabel,
+  fixedHeading = "Fixed Heavy",
   neuroPct,
   savedPct,
+  enoughData,
+  needMoreText,
 }: {
   label: string;
   neuroLabel: string;
   fixedLabel: string;
+  fixedHeading?: string;
   neuroPct: number;
   savedPct: number;
+  enoughData: boolean;
+  needMoreText: string;
 }) {
   const neuroWidth = Math.max(4, Math.min(100, neuroPct));
   const savedWidth = Math.max(0, 100 - neuroWidth);
 
   return (
     <div className="space-y-2 rounded-lg border border-zinc-800/90 bg-[#09090B]/80 p-3.5">
-      <div className="flex items-center justify-between text-xs">
+      <div className="flex items-center justify-between gap-2 text-xs">
         <span className="font-medium text-zinc-200">{label}</span>
-        <span
-          className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums ${
-            savedPct >= 0
-              ? "bg-emerald-500/15 text-emerald-300"
-              : "bg-amber-500/15 text-amber-300"
-          }`}
-        >
-          {savedPct >= 0
-            ? `-${savedPct.toFixed(1)}% vs fixed`
-            : `+${Math.abs(savedPct).toFixed(1)}% slower (verified)`}
-        </span>
+        {enoughData ? (
+          <span
+            className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums ${
+              savedPct >= 0
+                ? "bg-emerald-500/15 text-emerald-300"
+                : "bg-amber-500/15 text-amber-300"
+            }`}
+          >
+            {savedPct >= 0
+              ? `-${savedPct.toFixed(1)}% vs fixed`
+              : `+${Math.abs(savedPct).toFixed(1)}% slower`}
+          </span>
+        ) : (
+          <span className="rounded-full bg-zinc-800/80 px-2 py-0.5 text-[11px] text-zinc-400">
+            {needMoreText}
+          </span>
+        )}
       </div>
 
       {/* Horizontal stacked bar: NeuroRoute share + Saved share */}
@@ -81,7 +104,7 @@ function StackedComparisonBar({
           NeuroRoute: <span className="text-zinc-200">{neuroLabel}</span>
         </span>
         <span>
-          Fixed Heavy: <span className="text-zinc-300">{fixedLabel}</span>
+          {fixedHeading}: <span className="text-zinc-300">{fixedLabel}</span>
         </span>
       </div>
     </div>
@@ -157,12 +180,15 @@ export function TelemetryCharts({
   const [adminKeyInput, setAdminKeyInput] = useState<string>("");
   const [confirmingReset, setConfirmingReset] = useState<boolean>(false);
   const [showBenchDetails, setShowBenchDetails] = useState<boolean>(false);
+  const [showDetailedStats, setShowDetailedStats] = useState<boolean>(false);
 
   useEffect(() => {
     setAdminKeyInput(getAdminKey());
   }, []);
 
   const totalRequests = telemetry?.total_requests ?? 0;
+  const enoughData = hasEnoughData(totalRequests);
+  const needMoreText = needMoreRequestsText(totalRequests);
   const routes = telemetry?.route_breakdown ?? {
     fast: 0,
     moderate: 0,
@@ -181,82 +207,132 @@ export function TelemetryCharts({
     return t.route === traceFilter;
   });
 
+  if (isSimple && !showDetailedStats) {
+    return (
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800/90 bg-[#111113] px-4 py-3 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]">
+        <span className="text-xs text-zinc-400">
+          Session summary and recent question history
+        </span>
+        <button
+          type="button"
+          onClick={() => setShowDetailedStats(true)}
+          className="inline-flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-zinc-500 hover:text-white"
+        >
+          {L("detailedStats", "simple")}
+          <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      </section>
+    );
+  }
+
   return (
     <section className="space-y-4 rounded-xl border border-zinc-800/90 bg-[#111113] p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
-            Executive Telemetry &amp; Baseline Savings
+            {isSimple ? "Detailed Stats" : "Executive Telemetry & Baseline Savings"}
           </h2>
           <p className="mt-0.5 inline-flex items-center gap-1.5 text-[11px] text-zinc-400">
             <span>
-              Modeled savings vs. fixed heavy baseline (Pro + verifier on every query)
+              {isSimple
+                ? `Savings compared with ${L("biggestAi", "simple")}`
+                : "Modeled savings vs. fixed heavy baseline (Pro + verifier on every query)"}
             </span>
-            <span
-              title="Baseline assumes constant 2,500 ms latency and 950 input / 420 output tokens per query."
-              aria-label="Baseline assumptions"
-              className="inline-flex cursor-help items-center text-zinc-400 hover:text-zinc-200"
-            >
-              <Info className="h-3.5 w-3.5" />
-            </span>
+            {!isSimple && (
+              <span
+                title="Baseline assumes constant 2,500 ms latency and 950 input / 420 output tokens per query."
+                aria-label="Baseline assumptions"
+                className="inline-flex cursor-help items-center text-zinc-400 hover:text-zinc-200"
+              >
+                <Info className="h-3.5 w-3.5" />
+              </span>
+            )}
           </p>
         </div>
-        <div className="flex flex-wrap gap-1.5 font-mono text-[11px] tabular-nums">
-          <span className="rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-emerald-300">
-            fast {routes.fast ?? 0}
-          </span>
-          <span className="rounded-md border border-sky-500/25 bg-sky-500/10 px-2 py-0.5 text-sky-300">
-            moderate {routes.moderate ?? 0}
-          </span>
-          <span className="rounded-md border border-violet-500/25 bg-violet-500/10 px-2 py-0.5 text-violet-300">
-            high_risk {routes.high_risk ?? 0}
-          </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap gap-1.5 font-mono text-[11px] tabular-nums">
+            <span className="rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-emerald-300">
+              {L("routeFast", viewMode)} {routes.fast ?? 0}
+            </span>
+            <span className="rounded-md border border-sky-500/25 bg-sky-500/10 px-2 py-0.5 text-sky-300">
+              {L("routeModerate", viewMode)} {routes.moderate ?? 0}
+            </span>
+            <span className="rounded-md border border-violet-500/25 bg-violet-500/10 px-2 py-0.5 text-violet-300">
+              {L("routeHighRisk", viewMode)} {routes.high_risk ?? 0}
+            </span>
+          </div>
+          {isSimple && (
+            <button
+              type="button"
+              onClick={() => setShowDetailedStats(false)}
+              className="inline-flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-300 transition hover:border-zinc-500 hover:text-white"
+            >
+              Hide detailed stats
+              <ChevronUp className="h-3 w-3" aria-hidden="true" />
+            </button>
+          )}
         </div>
       </div>
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
         <div className="rounded-lg border border-zinc-800/80 bg-[#09090B]/80 p-3">
-          <div className="text-[11px] text-zinc-400">Requests</div>
+          <div className="text-[11px] text-zinc-400">
+            {isSimple ? "Questions asked" : "Requests"}
+          </div>
           <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-zinc-100">
             {totalRequests}
           </div>
         </div>
         <div className="rounded-lg border border-zinc-800/80 bg-[#09090B]/80 p-3">
-          <div className="text-[11px] text-zinc-400">Avg Latency</div>
+          <div className="text-[11px] text-zinc-400">
+            {isSimple ? "Avg Time" : "Avg Latency"}
+          </div>
           <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-sky-300">
-            {(telemetry?.avg_latency_ms ?? 0).toFixed(1)} ms
+            {fmtTime(telemetry?.avg_latency_ms ?? 0, viewMode)}
           </div>
         </div>
         <div className="rounded-lg border border-zinc-800/80 bg-[#09090B]/80 p-3">
-          <div className="text-[11px] text-zinc-400">Cost Saved</div>
-          {totalRequests < 5 && !benchmark ? (
-            <div className="mt-1 text-xs text-zinc-400">
-              Need ≥ 5 requests for a stable estimate
-            </div>
+          <div className="text-[11px] text-zinc-400">
+            {isSimple ? "Saved vs. biggest AI" : "Cost Saved"}
+          </div>
+          {!enoughData ? (
+            <div className="mt-1 text-xs text-zinc-400">{needMoreText}</div>
           ) : (
             <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-emerald-300">
-              {(telemetry?.cost_saved_pct ?? 0).toFixed(1)}%
+              {isSimple
+                ? fmtPct(telemetry?.cost_saved_pct ?? 0)
+                : `${(telemetry?.cost_saved_pct ?? 0).toFixed(1)}%`}
             </div>
           )}
         </div>
         <div className="rounded-lg border border-zinc-800/80 bg-[#09090B]/80 p-3">
-          <div className="text-[11px] text-zinc-400">Latency Saved</div>
-          {totalRequests < 5 && !benchmark ? (
-            <div className="mt-1 text-xs text-zinc-400">
-              Need ≥ 5 requests for a stable estimate
-            </div>
+          <div className="text-[11px] text-zinc-400">
+            {isSimple ? "Time Saved" : "Latency Saved"}
+          </div>
+          {!enoughData ? (
+            <div className="mt-1 text-xs text-zinc-400">{needMoreText}</div>
           ) : (
             <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-emerald-300">
-              {(telemetry?.latency_saved_pct ?? 0).toFixed(1)}%
+              {isSimple
+                ? fmtPct(telemetry?.latency_saved_pct ?? 0)
+                : `${(telemetry?.latency_saved_pct ?? 0).toFixed(1)}%`}
             </div>
           )}
         </div>
         <div className="rounded-lg border border-zinc-800/80 bg-[#09090B]/80 p-3">
-          <div className="text-[11px] text-zinc-400">Escalation Rate</div>
-          <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-amber-300">
-            {(telemetry?.escalation_rate ?? 0).toFixed(1)}%
+          <div className="text-[11px] text-zinc-400">
+            {L("escalationRate", viewMode)}
           </div>
+          {!enoughData ? (
+            <div className="mt-1 text-xs text-zinc-400">{needMoreText}</div>
+          ) : (
+            <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-amber-300">
+              {isSimple
+                ? fmtPct(telemetry?.escalation_rate ?? 0)
+                : `${(telemetry?.escalation_rate ?? 0).toFixed(1)}%`}
+            </div>
+          )}
         </div>
       </div>
 
@@ -265,18 +341,54 @@ export function TelemetryCharts({
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <StackedComparisonBar
             label="Cumulative Cost"
-            neuroLabel={`$${telemetry.total_cost_usd.toFixed(6)}`}
-            fixedLabel={`$${telemetry.baseline_cost_usd.toFixed(6)}`}
+            neuroLabel={fmtMoney(telemetry.total_cost_usd, viewMode)}
+            fixedLabel={fmtMoney(telemetry.baseline_cost_usd, viewMode)}
+            fixedHeading={isSimple ? "Biggest AI" : "Fixed Heavy"}
             neuroPct={neuroCostRatio}
             savedPct={telemetry.cost_saved_pct}
+            enoughData={enoughData}
+            needMoreText={needMoreText}
           />
           <StackedComparisonBar
-            label="Average Latency"
-            neuroLabel={`${telemetry.avg_latency_ms.toFixed(1)} ms`}
-            fixedLabel="2500.0 ms"
+            label={isSimple ? "Average Time" : "Average Latency"}
+            neuroLabel={fmtTime(telemetry.avg_latency_ms, viewMode)}
+            fixedLabel={fmtTime(2500, viewMode)}
+            fixedHeading={isSimple ? "Biggest AI" : "Fixed Heavy"}
             neuroPct={neuroLatRatio}
             savedPct={telemetry.latency_saved_pct}
+            enoughData={enoughData}
+            needMoreText={needMoreText}
           />
+        </div>
+      )}
+
+      {/* What the system has learned (Simple View) */}
+      {isSimple && (telemetry?.learned_policies?.length ?? 0) > 0 && (
+        <div className="rounded-lg border border-zinc-800/90 bg-[#09090B]/80 p-3.5">
+          <h3 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-zinc-300">
+            {L("learnedTitle", "simple")}
+          </h3>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {(telemetry?.learned_policies ?? []).map((p) => {
+              const sentence =
+                p.total_runs === 0
+                  ? "No questions of this type yet."
+                  : p.dynamic_threshold < 0.75
+                    ? `Learned: ${p.escalations} of ${p.total_runs} needed a second opinion, so these now go straight to careful analysis.`
+                    : `Working normally: ${p.total_runs} ${plural(p.total_runs, "question", "questions")}, ${p.escalations} needed a second opinion.`;
+              return (
+                <div
+                  key={p.category}
+                  className="rounded-md border border-zinc-800/80 bg-[#111113] p-2.5 text-xs"
+                >
+                  <div className="font-semibold text-zinc-200">
+                    {getPolicyCategoryLabel(p.category, "simple")}
+                  </div>
+                  <p className="mt-1 text-[11px] text-zinc-400">{sentence}</p>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 
@@ -386,7 +498,7 @@ export function TelemetryCharts({
                   currentThreshold={p.dynamic_threshold}
                 />
                 <div className="mt-1.5 flex items-center justify-between font-mono text-[10px] tabular-nums text-zinc-400">
-                  <span>{p.total_runs} runs</span>
+                  <span>{p.total_runs} {plural(p.total_runs, "run", "runs")}</span>
                   <span>
                     {(p.escalation_rate * 100).toFixed(0)}% esc ({p.escalations})
                   </span>
@@ -514,8 +626,8 @@ export function TelemetryCharts({
         </div>
       )}
 
-      {/* Benchmark Suite Results */}
-      {benchmark && (
+      {/* Benchmark Suite Results (Engineer View) */}
+      {!isSimple && benchmark && (
         <div className="space-y-3 rounded-lg border border-sky-500/30 bg-[#09090B]/90 p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -691,6 +803,66 @@ export function TelemetryCharts({
           <p className="text-[11px] text-zinc-400">
             Benchmark runs are isolated: no cache, no policy learning, and not added to Recent Traces.
           </p>
+        </div>
+      )}
+
+      {/* Your Recent Questions (Simple View) */}
+      {isSimple && telemetry && telemetry.recent_traces.length > 0 && (
+        <div className="space-y-2">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+            {L("tracesTitle", "simple")} ({telemetry.recent_traces.length})
+          </h3>
+          <div className="max-h-48 overflow-auto rounded-lg border border-zinc-800/80">
+            <table className="w-full text-left text-[11px]">
+              <thead className="sticky top-0 bg-zinc-900 text-zinc-400">
+                <tr>
+                  <th className="px-2.5 py-1.5 font-medium">Question</th>
+                  <th className="px-2.5 py-1.5 font-medium">Route</th>
+                  <th className="px-2.5 py-1.5 font-medium">How sure</th>
+                  <th className="px-2.5 py-1.5 font-medium">Time</th>
+                  <th className="px-2.5 py-1.5 font-medium">Cost</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-800/60 tabular-nums">
+                {telemetry.recent_traces.map((t) => (
+                  <tr key={t.id} className="hover:bg-zinc-900/50">
+                    <td className="max-w-xs truncate px-2.5 py-1.5 text-zinc-200">
+                      {t.query}
+                    </td>
+                    <td className="px-2.5 py-1.5">
+                      <span
+                        className={
+                          t.cache_hit
+                            ? "text-emerald-300"
+                            : t.escalated
+                              ? "text-amber-300"
+                              : t.route === "high_risk"
+                                ? "text-violet-300"
+                                : t.route === "moderate"
+                                  ? "text-sky-300"
+                                  : "text-emerald-300"
+                        }
+                      >
+                        {fmtRoute(t.route, "simple")}
+                      </span>
+                    </td>
+                    <td className="px-2.5 py-1.5 text-zinc-300">
+                      {fmtConfidence(t.confidence, "simple")}
+                    </td>
+                    <td className="px-2.5 py-1.5 font-mono text-zinc-300">
+                      {fmtTime(t.total_latency_ms, "simple")}
+                    </td>
+                    <td
+                      title={`$${t.total_cost_usd.toFixed(6)} USD`}
+                      className="px-2.5 py-1.5 font-mono text-emerald-300"
+                    >
+                      {fmtMoney(t.total_cost_usd, "simple")}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 

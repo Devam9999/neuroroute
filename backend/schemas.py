@@ -68,6 +68,7 @@ class BaselineComparison(BaseModel):
     latency_saved_pct: float
     cost_saved_usd: float
     cost_saved_pct: float
+    basis: Literal["measured", "estimated"] = "estimated"
 
 
 class ComplexitySummary(BaseModel):
@@ -103,7 +104,9 @@ class InferResponse(BaseModel):
     rag_sources: list[RagSource] = Field(default_factory=list)
     tool_outputs: list[ToolOutput] = Field(default_factory=list)
     verifier_verdict: str | None = None
-    verified: bool = True
+    verified: bool = False
+    offline_source: str | None = None
+    story: list[str] = Field(default_factory=list)
     cache_hit: bool = False
     cache_type: Literal["exact", "semantic"] | None = None
     cache_similarity: float | None = None
@@ -218,6 +221,20 @@ class RouterStatusResponse(BaseModel):
     trained_at: str | None = None
 
 
+class LatestBenchmark(BaseModel):
+    run_at: str
+    total_queries: int
+    accuracy_pct: float
+    route_breakdown: dict[str, int]
+    neuroroute_total_cost_usd: float
+    fixed_total_cost_usd: float
+    neuroroute_avg_latency_ms: float
+    fixed_avg_latency_ms: float
+    cost_saved_pct: float
+    latency_saved_pct: float
+    escalation_rate: float
+
+
 class TelemetryResponse(BaseModel):
     total_requests: int
     cache_hits: int = 0
@@ -230,6 +247,9 @@ class TelemetryResponse(BaseModel):
     route_breakdown: dict[str, int]
     learned_policies: list[PolicyCategoryStats] = Field(default_factory=list)
     recent_traces: list[TraceRecord] = Field(default_factory=list)
+    latest_benchmark: LatestBenchmark | None = None
+    benchmark_size: int = 0
+    benchmark_categories: dict[str, int] = Field(default_factory=dict)
 
 
 BenchmarkCategory = Literal["easy", "rag", "high_risk", "escalation"]

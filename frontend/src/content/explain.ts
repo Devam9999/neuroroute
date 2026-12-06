@@ -1,3 +1,90 @@
+export type LabelMode = "simple" | "engineer";
+
+export const LABELS = {
+  presetsHeading: { simple: "Try an example:", engineer: "PRESETS:" },
+  presetEasy: { simple: "A simple fact", engineer: "Easy: fact lookup" },
+  presetRag: {
+    simple: "A company-rule question",
+    engineer: "Policy RAG: leave carryover",
+  },
+  presetMath: {
+    simple: "A money calculation",
+    engineer: "High-Risk Math: compound growth",
+  },
+  presetVague: {
+    simple: "A vague question",
+    engineer: "Escalation: conflicting conditions",
+  },
+  presetHallucination: {
+    simple: "Catch a made-up answer",
+    engineer: "Catch a hallucination",
+  },
+  runButton: { simple: "Ask", engineer: "Run Inference" },
+  benchmarkButton: {
+    simple: "Run the {N}-question test",
+    engineer: "Run Benchmark",
+  },
+  sliderTitle: {
+    simple: "How careful should it be?",
+    engineer: "Budget <-> Accuracy",
+  },
+  sliderLeft: { simple: "Save money", engineer: "0.0 cost-first" },
+  sliderMid: { simple: "Balanced", engineer: "0.5 balanced" },
+  sliderRight: { simple: "Extra careful", engineer: "1.0 accuracy-first" },
+  routeFast: { simple: "Quick answer", engineer: "fast" },
+  routeModerate: { simple: "Look it up", engineer: "moderate" },
+  routeHighRisk: { simple: "Careful analysis", engineer: "high_risk" },
+  biggestAi: {
+    simple: "always using the biggest AI",
+    engineer: "Fixed Heavy",
+  },
+  escalationRate: {
+    simple: "Needed a second opinion",
+    engineer: "Escalation Rate",
+  },
+  stageInput: { simple: "Your question", engineer: "Input" },
+  stageEstimator: { simple: "Difficulty check", engineer: "Estimator" },
+  stagePathway: { simple: "Chosen route", engineer: "Pathway / Tools" },
+  stageGate: { simple: "Confidence check", engineer: "Confidence Gate" },
+  stageEscalation: {
+    simple: "Second opinion",
+    engineer: "Escalation / Verifier",
+  },
+  stageOutput: { simple: "Final answer", engineer: "Output" },
+  evidenceTitle: {
+    simple: "Why you can trust this",
+    engineer: "Evidence & Verification",
+  },
+  tracesTitle: { simple: "Your recent questions", engineer: "Recent Traces" },
+  learnedTitle: {
+    simple: "What the system has learned",
+    engineer: "Policy Adaptation Matrix",
+  },
+  catSimple: { simple: "Everyday questions", engineer: "simple" },
+  catRag: { simple: "Company-rule questions", engineer: "rag_policy" },
+  catMath: { simple: "Math and money questions", engineer: "math_logic" },
+  catAmbiguous: {
+    simple: "Vague or tricky questions",
+    engineer: "ambiguous",
+  },
+  detailedStats: { simple: "Show detailed stats", engineer: "" },
+} as const;
+
+export type LabelKey = keyof typeof LABELS;
+
+export function L(key: LabelKey, mode: LabelMode): string {
+  return LABELS[key][mode];
+}
+
+export const STAGE_SIMPLE_SUBTITLES = {
+  input: "We receive it and check if it was asked before",
+  estimator: "How hard is it? Does it need documents or math?",
+  pathway: "Quick answer, look it up, or careful analysis",
+  gate: "Is the answer sure enough?",
+  escalation: "If not, a stronger step takes over",
+  output: "The answer and where it came from",
+} as const;
+
 export const USD_TO_INR = 85;
 
 export const HERO = {
@@ -38,7 +125,7 @@ export const STAGES = {
     icon: "GitBranch",
     oneLiner:
       "Sends your question to Quick answer, Look it up (with docs), or Careful analysis (with calculator).",
-    what: "The question goes to one of three routes: ⚡ Quick answer (small AI), 📚 Look it up (AI + your documents), or 🧮 Careful analysis (powerful AI + calculator).",
+    what: "The question goes to one of three routes: Quick answer (small AI), Look it up (AI + your documents), or Careful analysis (powerful AI + calculator).",
     why: "Matching the route to the question avoids paying top price for easy questions.",
   },
   gate: {
@@ -72,19 +159,19 @@ export const STAGES = {
 
 export const ROUTES = {
   fast: {
-    emoji: "⚡",
+    emoji: "",
     plain: "Quick answer",
     color: "emerald",
     desc: "Small, fast, cheap AI. For simple facts and everyday questions.",
   },
   moderate: {
-    emoji: "📚",
+    emoji: "",
     plain: "Look it up",
     color: "sky",
     desc: "AI that first reads your company's documents and cites them.",
   },
   high_risk: {
-    emoji: "🧮",
+    emoji: "",
     plain: "Careful analysis",
     color: "violet",
     desc: "Most powerful AI, plus an exact calculator and a second checker AI.",
@@ -121,27 +208,27 @@ export const GLOSSARY: Record<string, string> = {
 
 export const PRESETS = [
   {
-    label: "⚡ A simple fact",
+    label: "A simple fact",
     query: "What is the capital of France?",
     expect: "Should take the Quick answer route: cheap and instant.",
   },
   {
-    label: "📚 A company-rule question",
+    label: "A company-rule question",
     query: "How many unused leave days can I carry over to next year?",
     expect: "Should look up the leave policy document and cite it.",
   },
   {
-    label: "🧮 Money math",
+    label: "Money math",
     query:
-      "Calculate compound interest on 10000 * (1 + 0.08) ** 5 and verify the result.",
+      "If I invest ₹10,000 at 8% a year for 5 years, how much will I have?",
     expect:
       "Should use the calculator for an exact number, then get a second check.",
   },
   {
-    label: "🤔 A vague, tricky question",
-    query: "Maybe it is unclear whether this edge case should escalate?",
+    label: "A vague, tricky question",
+    query: "Can I get a refund if I cancelled after the deadline but the product was faulty?",
     expect:
-      "The quick AI won't be confident, so watch it ask for a second opinion.",
+      "The first answer won't be confident, so watch it ask for a second opinion.",
   },
 ] as const;
 

@@ -183,8 +183,50 @@ _ROI_PLAIN_RE = re.compile(
 )
 
 
+_CUR = r"(?:(?:₹|rs\.?|inr|\$)\s*)?"
+_CUR_TAIL = r"(?:\s*(?:rupees|dollars))?"
+_AMT = rf"{_CUR}(\d[\d,]*(?:\.\d+)?){_CUR_TAIL}"
+
+_MONEY_COMPOUND_RE = re.compile(
+    rf"{_AMT}\s+at\s+(\d+(?:\.\d+)?)%\s*(?:(?:a\s+year|per\s+year|per\s+annum|annually|p\.a\.))?\s*for\s+(\d+(?:\.\d+)?)\s+years?",
+    re.IGNORECASE,
+)
+_MONEY_PERCENT_RE = re.compile(
+    rf"(\d+(?:\.\d+)?)%\s+(?:gst|tax|discount|tip|of)\s+(?:(?:on|of)\s+)?{_AMT}",
+    re.IGNORECASE,
+)
+_MONEY_ROI_RE = re.compile(
+    rf"\bcost\s+(?:(?:is|was|of)\s+)?{_AMT}.*?\b(?:revenue|return|sold\s+for|income)\s+(?:(?:is|was|of)\s+)?{_AMT}",
+    re.IGNORECASE,
+)
+
+
+def _strip_commas(num_str: str) -> str:
+    return num_str.replace(",", "")
+
+
+def translate_money_question(query: str) -> str | None:
+    """Translate plain-language money questions (compound growth, % tax/discount, ROI) to math."""
+    compound = _MONEY_COMPOUND_RE.search(query)
+    if compound:
+        amount, rate, years = compound.groups()
+        return f"{_strip_commas(amount)} * (1 + {rate}/100) ** {years}"
+    pct = _MONEY_PERCENT_RE.search(query)
+    if pct:
+        rate, amount = pct.groups()
+        return f"{_strip_commas(amount)} * {rate} / 100"
+    roi = _MONEY_ROI_RE.search(query)
+    if roi:
+        cost, revenue = roi.groups()
+        return f"({_strip_commas(revenue)} - {_strip_commas(cost)}) / {_strip_commas(cost)} * 100"
+    return None
+
+
 def translate_plain_math(query: str) -> str | None:
     """Translate common plain-language financial math phrasing into a Python expression."""
+    translated = translate_money_question(query)
+    if translated is not None:
+        return translated
     compound = _COMPOUND_PLAIN_RE.search(query)
     if compound:
         principal, rate, years = compound.groups()

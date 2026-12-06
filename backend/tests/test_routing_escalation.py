@@ -138,7 +138,7 @@ def test_verifier_retry_fail_then_pass(
                 latency_ms=100.0,
                 cost_usd=0.0001,
                 model_id="gemini-2.5-flash",
-                execution_mode="simulated",
+                execution_mode="live",
             ),
         ]
     )
@@ -178,7 +178,7 @@ def test_verifier_always_fail_returns_unverified(
         latency_ms=100.0,
         cost_usd=0.0001,
         model_id="gemini-2.5-flash",
-        execution_mode="simulated",
+        execution_mode="live",
     )
     monkeypatch.setattr(llm_client, "verify", lambda *a, **kw: fail_result)
 
@@ -195,6 +195,27 @@ def test_verifier_always_fail_returns_unverified(
     assert body["verified"] is False
     assert body["confidence"] == 0.38
     assert body["verifier_verdict"].startswith("FAIL:")
+
+
+def test_simulated_high_risk_is_not_marked_verified(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    test_db = tmp_path / "sim_not_verified.db"
+    monkeypatch.setattr(database, "settings", replace(settings, db_path=test_db))
+
+    with TestClient(app) as client:
+        resp = client.post(
+            "/api/infer",
+            json={
+                "query": "Calculate 15% of 2400 and verify the financial compliance impact.",
+                "force_simulation": True,
+            },
+        )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["execution_mode"] == "simulated"
+    assert body["verified"] is False
+    assert "PASS" not in (body["verifier_verdict"] or "")
 
 
 def test_realistic_phrasing_rag_and_math_translation(

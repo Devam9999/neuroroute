@@ -41,6 +41,8 @@ def classify_query_category(
     lower = query.lower()
     if any(marker in lower for marker in _AMBIGUITY_MARKERS):
         return "ambiguous"
+    if "conflicting_conditions" in signals:
+        return "ambiguous"
     if initial_route == "high_risk" or "numeric_computation" in signals:
         return "math_logic"
     if initial_route == "moderate" or any(

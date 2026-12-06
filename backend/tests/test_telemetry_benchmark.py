@@ -85,9 +85,9 @@ def test_benchmark_endpoint(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
 
     assert resp.status_code == 200
     body = resp.json()
-    assert body["total_queries"] == 19
+    assert body["total_queries"] == 21
     assert body["accuracy_pct"] == 100.0
-    assert len(body["results"]) == 19
+    assert len(body["results"]) == 21
     assert all(item["passed"] for item in body["results"])
     assert body["neuroroute_avg_latency_ms"] < body["fixed_avg_latency_ms"]
     assert body["neuroroute_total_cost_usd"] < body["fixed_total_cost_usd"]
@@ -97,7 +97,7 @@ def test_benchmark_endpoint(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
 
     categories = {item["category"] for item in body["results"]}
     assert categories == {"easy", "rag", "high_risk", "escalation"}
-    assert sum(body["route_breakdown"].values()) == 19
+    assert sum(body["route_breakdown"].values()) == 21
 
 
 def test_query_cache_and_policy_learner(
@@ -663,3 +663,50 @@ def test_rag_min_cite_score_filters_weak_citations(
         leave_sources = leave.json()["rag_sources"]
         assert any(s["doc_id"] == "leave_policy.md" for s in leave_sources)
         assert all(s["score"] >= 0.25 for s in leave_sources)
+
+
+def test_latest_benchmark_persists_in_telemetry_and_survives_policy_reset(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FORCE_SIMULATION", "1")
+    test_db = tmp_path / "test_telemetry_benchmark_latest.db"
+    monkeypatch.setattr(database, "settings", replace(settings, db_path=test_db))
+    database.init_db()
+    headers = {"X-Forwarded-For": "10.45.0.1"}
+
+    with TestClient(app) as client:
+        initial = client.get("/api/telemetry", headers=headers)
+        assert initial.status_code == 200
+        initial_data = initial.json()
+        assert initial_data["latest_benchmark"] is None
+        assert initial_data["benchmark_size"] > 0
+        assert (
+            sum(initial_data["benchmark_categories"].values())
+            == initial_data["benchmark_size"]
+        )
+
+        bench = client.post(
+            "/api/benchmark", json={"force_simulation": True}, headers=headers
+        )
+        assert bench.status_code == 200
+        bench_data = bench.json()
+
+        after_bench = client.get("/api/telemetry", headers=headers)
+        assert after_bench.status_code == 200
+        latest = after_bench.json()["latest_benchmark"]
+        assert latest is not None
+        assert latest["total_queries"] == bench_data["total_queries"]
+        assert latest["accuracy_pct"] == 100.0
+        assert latest["run_at"] == bench_data["created_at"]
+        assert latest["cost_saved_pct"] == bench_data["cost_saved_pct"]
+
+        reset_resp = client.post("/api/policy/reset", headers=headers)
+        assert reset_resp.status_code == 200
+
+        after_reset = client.get("/api/telemetry", headers=headers)
+        assert after_reset.status_code == 200
+        assert after_reset.json()["latest_benchmark"] is not None
+        assert (
+            after_reset.json()["latest_benchmark"]["total_queries"]
+            == bench_data["total_queries"]
+        )

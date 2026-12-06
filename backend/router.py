@@ -19,22 +19,19 @@ from database import (
 )
 from estimator import estimate_complexity
 from learned_router import predict_route
-from llm_client import llm_client
+from llm_client import estimate_tokens, llm_client
+from offline_answers import answer_careful, answer_conflicting_conditions, answer_fast, answer_from_docs
 from policy import (
     classify_query_category,
     get_category_policy,
     record_policy_outcome,
 )
 from pricing import (
-    FIXED_HEAVY_BASELINE_COMPLETION_TOKENS,
-    FIXED_HEAVY_BASELINE_LATENCY_MS,
-    FIXED_HEAVY_BASELINE_PROMPT_TOKENS,
     MODEL_SPECS,
     calculate_cost_usd,
-    fixed_heavy_baseline_cost_usd,
 )
 from rag import rag_retriever
-from sandbox import evaluate_expression, extract_math_expression
+from sandbox import evaluate_expression, extract_math_expression, translate_money_question
 from schemas import (
     BaselineComparison,
     ComplexitySummary,
@@ -45,6 +42,7 @@ from schemas import (
     StepTrace,
     ToolOutput,
 )
+from story import build_story
 
 _NEXT_ROUTE: dict[RoutePath, RoutePath] = {
     "fast": "moderate",
@@ -132,6 +130,21 @@ def _budget_bucket(budget_preference: float) -> str:
     return "mid"
 
 
+def _estimated_heavy_baseline(query: str) -> tuple[float, float]:
+    p, c = estimate_tokens(query, "complex")
+    cost = round(
+        calculate_cost_usd("complex", p, c)
+        + calculate_cost_usd("verifier", p + c, max(60, c // 3)),
+        8,
+    )
+    latency = round(
+        MODEL_SPECS["complex"].target_latency_ms
+        + MODEL_SPECS["verifier"].target_latency_ms,
+        2,
+    )
+    return cost, latency
+
+
 def _build_cached_response(
     request: InferRequest,
     cached: dict,
@@ -139,11 +152,19 @@ def _build_cached_response(
     similarity: float,
     cached_query: str,
 ) -> InferResponse:
-    fixed_latency = FIXED_HEAVY_BASELINE_LATENCY_MS
-    fixed_cost = fixed_heavy_baseline_cost_usd()
+    cached_baseline = cached.get("baseline_comparison") or {}
+    fixed_latency = float(cached_baseline.get("fixed_heavy_latency_ms", 0.0))
+    fixed_cost = float(cached_baseline.get("fixed_heavy_cost_usd", 0.0))
+    if fixed_latency <= 0.0 or fixed_cost <= 0.0:
+        fixed_cost, fixed_latency = _estimated_heavy_baseline(request.query)
+    basis = cached_baseline.get("basis", "estimated")
+    if basis not in {"measured", "estimated"}:
+        basis = "estimated"
     cache_latency = 2.4
     lat_saved = round(fixed_latency - cache_latency, 2)
-    lat_saved_pct = round((lat_saved / fixed_latency) * 100.0, 2)
+    lat_saved_pct = (
+        round((lat_saved / fixed_latency) * 100.0, 2) if fixed_latency else 0.0
+    )
     label = (
         f"Semantic cache hit (sim={similarity:.2f}, matched='{cached_query[:50]}')"
         if cache_type == "semantic"
@@ -161,7 +182,7 @@ def _build_cached_response(
         timestamp_ms=cache_latency,
         detail=label,
     )
-    return InferResponse(
+    res = InferResponse(
         query=request.query,
         execution_mode=cached["execution_mode"],
         fallback_reason=cached.get("fallback_reason"),
@@ -183,7 +204,8 @@ def _build_cached_response(
         rag_sources=[RagSource(**s) for s in cached.get("rag_sources", [])],
         tool_outputs=[ToolOutput(**t) for t in cached.get("tool_outputs", [])],
         verifier_verdict=cached.get("verifier_verdict"),
-        verified=bool(cached.get("verified", True)),
+        verified=bool(cached.get("verified", False)),
+        offline_source=cached.get("offline_source"),
         cache_hit=True,
         cache_type=cache_type,  # type: ignore[arg-type]
         cache_similarity=similarity,
@@ -198,8 +220,11 @@ def _build_cached_response(
             latency_saved_pct=lat_saved_pct,
             cost_saved_usd=fixed_cost,
             cost_saved_pct=100.0,
+            basis=basis,
         ),
     )
+    res.story = build_story(res, [], False)
+    return res
 
 
 def iter_inference(
@@ -283,7 +308,12 @@ def iter_inference(
     rag_sources: list[RagSource] = []
     tool_outputs: list[ToolOutput] = []
     verifier_verdict: str | None = None
-    verified: bool = True
+    verified: bool = False
+    offline_source: str | None = None
+    first_complex_cost: float | None = None
+    first_complex_latency: float | None = None
+    first_verifier_cost: float | None = None
+    first_verifier_latency: float | None = None
 
     def flush_steps() -> Iterator[tuple[str, StepTrace]]:
         nonlocal emitted_idx
@@ -412,6 +442,7 @@ def iter_inference(
 
     current_route: RoutePath = initial_route
     promoted_by_policy = False
+    promoted_to: str | None = None
     active_threshold = settings.confidence_threshold
     graph_detail = f"Constructed dynamic execution DAG for '{current_route}' pathway"
 
@@ -430,6 +461,7 @@ def iter_inference(
             )
             if promoted_route != current_route:
                 promoted_by_policy = True
+                promoted_to = promoted_route
                 graph_detail = (
                     f"Policy learner promoted {current_route} -> {promoted_route} "
                     f"(category={policy_category}, threshold={learned_policy.dynamic_threshold:.2f})"
@@ -454,7 +486,7 @@ def iter_inference(
     if math_expr:
         math_source = "extracted"
     elif "numeric_computation" in complexity.signals:
-        math_expr = llm_client.translate_math_expression(
+        math_expr = translate_money_question(math_query) or llm_client.translate_math_expression(
             math_query, force_simulation=request.force_simulation
         )
         if math_expr:
@@ -489,6 +521,7 @@ def iter_inference(
     # 4. Execution + Confidence Check + Automatic Escalation Loop (max 2 hops)
     threshold = settings.confidence_threshold
     escalated = False
+    escalation_events: list[dict[str, Any]] = []
     budget_capped = False
     escalation_reason: str | None = None
     answer = ""
@@ -511,6 +544,8 @@ def iter_inference(
                 simulate_delay=simulate_delay,
                 hallucination_check=request.hallucination_check,
                 response_schema=request.response_schema,
+                original_query=request.query,
+                signals=complexity.signals,
             )
             execution_mode = llm_res.execution_mode
             fallback_reason = llm_res.fallback_reason
@@ -520,10 +555,12 @@ def iter_inference(
             if (
                 request.response_schema is None
                 and llm_res.execution_mode == "simulated"
-                and tool_outputs
-                and tool_outputs[-1].success
             ):
-                answer = f"{tool_outputs[-1].expression} = {tool_outputs[-1].result}."
+                if tool_outputs and tool_outputs[-1].success:
+                    answer = f"{tool_outputs[-1].expression} = {tool_outputs[-1].result}."
+                    offline_source = "calculator"
+                else:
+                    answer, offline_source = answer_fast(request.query)
             else:
                 answer = llm_res.text
             confidence = llm_res.confidence
@@ -603,6 +640,8 @@ def iter_inference(
                 simulate_delay=simulate_delay,
                 hallucination_check=request.hallucination_check,
                 response_schema=request.response_schema,
+                original_query=request.query,
+                signals=complexity.signals,
             )
             execution_mode = llm_res.execution_mode
             fallback_reason = llm_res.fallback_reason
@@ -617,15 +656,15 @@ def iter_inference(
                 and tool_outputs[-1].success
             ):
                 answer = f"{tool_outputs[-1].expression} = {tool_outputs[-1].result}."
+                offline_source = "calculator"
             elif (
                 request.response_schema is None
                 and llm_res.execution_mode == "simulated"
-                and rag_sources
             ):
-                answer = (
-                    f"Based on {', '.join(c.doc_id for c in rag_sources)}: "
-                    f"{rag_sources[0].snippet}"
+                answer = answer_from_docs(
+                    request.query, rag_sources, signals=complexity.signals
                 )
+                offline_source = "documents"
             else:
                 answer = llm_res.text
 
@@ -666,8 +705,13 @@ def iter_inference(
             yield from flush_steps()
 
         else:  # high_risk
-            # Optional RAG enrichment if domain docs match
-            if not rag_sources:
+            # Optional RAG enrichment if domain docs match or policy is rag_policy/ambiguous
+            has_doc_signal = any(
+                s.startswith("domain_docs:") for s in complexity.signals
+            )
+            if not rag_sources and (
+                has_doc_signal or policy_category in {"rag_policy", "ambiguous"}
+            ):
                 chunks = rag_retriever.retrieve(contextual_query, top_k=2)
                 rag_sources = [
                     RagSource(
@@ -694,18 +738,41 @@ def iter_inference(
             total_prompt_tokens += llm_res.prompt_tokens
             total_completion_tokens += llm_res.completion_tokens
             total_cost_usd += llm_res.cost_usd
+            if first_complex_cost is None:
+                first_complex_cost = llm_res.cost_usd
+                first_complex_latency = llm_res.latency_ms
 
             if (
                 request.response_schema is None
                 and llm_res.execution_mode == "simulated"
-                and tool_outputs
-                and tool_outputs[-1].success
             ):
-                answer = (
-                    f"Multi-step analysis complete. Verified calculation: "
-                    f"{tool_outputs[-1].expression} = {tool_outputs[-1].result}. "
-                    f"All constraints and edge cases have been cross-checked."
-                )
+                if "conflicting_conditions" in complexity.signals and not any(
+                    t.success for t in tool_outputs
+                ):
+                    answer, used_chunks = answer_conflicting_conditions(request.query)
+                    rag_sources = [
+                        RagSource(
+                            doc_id=c.doc_id,
+                            title=c.title,
+                            score=c.score,
+                            snippet=c.snippet,
+                        )
+                        for c in used_chunks
+                    ]
+                    offline_source = "documents" if rag_sources else "none"
+                else:
+                    answer = answer_careful(
+                        request.query,
+                        tool_outputs,
+                        rag_sources,
+                        signals=complexity.signals,
+                    )
+                    if any(t.success for t in tool_outputs):
+                        offline_source = "calculator"
+                    elif any(s.score >= 0.25 for s in rag_sources):
+                        offline_source = "documents"
+                    else:
+                        _, offline_source = answer_fast(request.query)
             else:
                 answer = llm_res.text
 
@@ -734,6 +801,9 @@ def iter_inference(
             total_prompt_tokens += ver_res.prompt_tokens
             total_completion_tokens += ver_res.completion_tokens
             total_cost_usd += ver_res.cost_usd
+            if first_verifier_cost is None:
+                first_verifier_cost = ver_res.cost_usd
+                first_verifier_latency = ver_res.latency_ms
             add_step(
                 step_id=f"verifier_{hop}",
                 name="Secondary Verifier Model",
@@ -743,7 +813,11 @@ def iter_inference(
                 tokens_used=ver_res.prompt_tokens + ver_res.completion_tokens,
                 cost_usd=ver_res.cost_usd,
                 status="completed" if ver_res.verdict == "pass" else "failed",
-                detail=f"{ver_res.verdict.upper()}: {ver_res.issues} (score={ver_res.score:.2f})",
+                detail=(
+                    "Verifier skipped (simulation mode)"
+                    if ver_res.execution_mode == "simulated"
+                    else f"{ver_res.verdict.upper()}: {ver_res.issues} (score={ver_res.score:.2f})"
+                ),
             )
 
             if ver_res.verdict == "fail":
@@ -760,12 +834,11 @@ def iter_inference(
                 total_prompt_tokens += retry_res.prompt_tokens
                 total_completion_tokens += retry_res.completion_tokens
                 total_cost_usd += retry_res.cost_usd
-                if retry_res.execution_mode == "simulated" and tool_outputs and tool_outputs[-1].success:
-                    answer = (
-                        f"Multi-step analysis complete. Verified calculation: "
-                        f"{tool_outputs[-1].expression} = {tool_outputs[-1].result}. "
-                        f"All constraints and edge cases have been cross-checked."
-                    )
+                if (
+                    request.response_schema is None
+                    and retry_res.execution_mode == "simulated"
+                ):
+                    answer = answer_careful(request.query, tool_outputs, rag_sources)
                 else:
                     answer = retry_res.text
 
@@ -799,13 +872,24 @@ def iter_inference(
                     tokens_used=ver_res.prompt_tokens + ver_res.completion_tokens,
                     cost_usd=ver_res.cost_usd,
                     status="completed" if ver_res.verdict == "pass" else "failed",
-                    detail=f"{ver_res.verdict.upper()}: {ver_res.issues} (score={ver_res.score:.2f})",
+                    detail=(
+                        "Verifier skipped (simulation mode)"
+                        if ver_res.execution_mode == "simulated"
+                        else f"{ver_res.verdict.upper()}: {ver_res.issues} (score={ver_res.score:.2f})"
+                    ),
                 )
 
-            verifier_verdict = f"{ver_res.verdict.upper()}: {ver_res.issues}"
+            if ver_res.execution_mode == "simulated":
+                verifier_verdict = "Simulated verifier: no real check was performed."
+                verified = False
+            else:
+                verifier_verdict = f"{ver_res.verdict.upper()}: {ver_res.issues}"
+                verified = (
+                    ver_res.verdict == "pass"
+                    and "fail" not in verifier_verdict.lower()
+                )
             confidence = ver_res.score
             confidence_method = "verifier"
-            verified = ver_res.verdict == "pass"
 
         if request.response_schema is not None:
             schema_ok, val_detail, formatted_json = _validate_json_schema(
@@ -902,6 +986,19 @@ def iter_inference(
             )
             escalated = True
             escalation_reason = reason
+            escalation_events.append(
+                {
+                    "from_route": current_route,
+                    "to_route": next_route,
+                    "confidence": round(confidence, 2),
+                    "threshold": threshold,
+                    "reason": (
+                        "low_confidence"
+                        if confidence < threshold
+                        else "uncertain_wording"
+                    ),
+                }
+            )
             add_step(
                 step_id=f"escalation_{hop}",
                 name=f"Auto-Escalation ({current_route} -> {next_route})",
@@ -928,14 +1025,20 @@ def iter_inference(
 
     yield from flush_steps()
 
-    # 6. Baseline Comparison vs Fixed Heavy Pipeline
-    fixed_latency = FIXED_HEAVY_BASELINE_LATENCY_MS
-    fixed_cost = fixed_heavy_baseline_cost_usd(
-        prompt_tokens=max(FIXED_HEAVY_BASELINE_PROMPT_TOKENS, total_prompt_tokens),
-        completion_tokens=max(
-            FIXED_HEAVY_BASELINE_COMPLETION_TOKENS, total_completion_tokens
-        ),
-    )
+    # 6. Baseline Comparison vs Fixed Heavy Pipeline (for this exact query)
+    if (
+        first_complex_cost is not None
+        and first_complex_latency is not None
+        and first_verifier_cost is not None
+        and first_verifier_latency is not None
+    ):
+        fixed_cost = round(first_complex_cost + first_verifier_cost, 8)
+        fixed_latency = round(first_complex_latency + first_verifier_latency, 2)
+        basis: str = "measured"
+    else:
+        fixed_cost, fixed_latency = _estimated_heavy_baseline(request.query)
+        basis = "estimated"
+
     latency_saved_ms = round(fixed_latency - cumulative_ms, 2)
     latency_saved_pct = round((latency_saved_ms / fixed_latency) * 100.0, 2) if fixed_latency else 0.0
     cost_saved_usd = round(fixed_cost - total_cost_usd, 8)
@@ -964,6 +1067,7 @@ def iter_inference(
         tool_outputs=tool_outputs,
         verifier_verdict=verifier_verdict,
         verified=verified,
+        offline_source=offline_source,
         cache_hit=False,
         policy_category=policy_category,
         promoted_by_policy=promoted_by_policy,
@@ -975,7 +1079,11 @@ def iter_inference(
             latency_saved_pct=latency_saved_pct,
             cost_saved_usd=cost_saved_usd,
             cost_saved_pct=cost_saved_pct,
+            basis=basis,  # type: ignore[arg-type]
         ),
+    )
+    response.story = build_story(
+        response, escalation_events, promoted_by_policy, promoted_to
     )
 
     if learn_policy:

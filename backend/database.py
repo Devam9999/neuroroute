@@ -8,7 +8,7 @@ from pathlib import Path
 import json
 import re
 import sqlite3
-from typing import Iterator
+from typing import Any, Iterator
 
 import numpy as np
 
@@ -17,6 +17,7 @@ from schemas import (
     BaselineComparison,
     BenchmarkResponse,
     InferResponse,
+    LatestBenchmark,
     PolicyCategoryStats,
     StepTrace,
     TelemetryResponse,
@@ -402,7 +403,16 @@ def get_telemetry(
     from policy import get_all_policies
 
     route_breakdown: dict[str, int] = {"fast": 0, "moderate": 0, "high_risk": 0}
+    from benchmark import get_benchmark_metadata
+
+    benchmark_size, benchmark_categories = get_benchmark_metadata()
     learned_policies = get_all_policies(db_path)
+    latest_benchmark_dict = get_latest_benchmark(db_path)
+    latest_benchmark = (
+        LatestBenchmark(**latest_benchmark_dict)
+        if latest_benchmark_dict is not None
+        else None
+    )
 
     with db_session(db_path) as conn:
         rows = conn.execute(
@@ -440,6 +450,9 @@ def get_telemetry(
             route_breakdown=route_breakdown,
             learned_policies=learned_policies,
             recent_traces=[],
+            latest_benchmark=latest_benchmark,
+            benchmark_size=benchmark_size,
+            benchmark_categories=benchmark_categories,
         )
 
     total_latency_ms = 0.0
@@ -520,7 +533,63 @@ def get_telemetry(
         route_breakdown=route_breakdown,
         learned_policies=learned_policies,
         recent_traces=recent_traces,
+        latest_benchmark=latest_benchmark,
+        benchmark_size=benchmark_size,
+        benchmark_categories=benchmark_categories,
     )
+
+
+def get_latest_benchmark(db_path: Path | None = None) -> dict[str, Any] | None:
+    """Return a summary dict for the most recent benchmark run, or None if none exist."""
+    with db_session(db_path) as conn:
+        row = conn.execute(
+            """
+            SELECT
+                total_queries,
+                neuroroute_avg_latency_ms,
+                fixed_avg_latency_ms,
+                latency_saved_pct,
+                neuroroute_total_cost_usd,
+                fixed_total_cost_usd,
+                cost_saved_pct,
+                payload_json,
+                created_at
+            FROM benchmark_runs
+            ORDER BY created_at DESC, rowid DESC
+            LIMIT 1
+            """
+        ).fetchone()
+    if row is None:
+        return None
+    payload: dict[str, Any] = {}
+    if row["payload_json"]:
+        try:
+            payload = json.loads(row["payload_json"])
+        except json.JSONDecodeError:
+            payload = {}
+    return {
+        "run_at": str(payload.get("created_at") or row["created_at"]),
+        "total_queries": int(payload.get("total_queries", row["total_queries"])),
+        "accuracy_pct": float(payload.get("accuracy_pct", 100.0)),
+        "route_breakdown": dict(payload.get("route_breakdown") or {}),
+        "neuroroute_total_cost_usd": float(
+            payload.get("neuroroute_total_cost_usd", row["neuroroute_total_cost_usd"])
+        ),
+        "fixed_total_cost_usd": float(
+            payload.get("fixed_total_cost_usd", row["fixed_total_cost_usd"])
+        ),
+        "neuroroute_avg_latency_ms": float(
+            payload.get("neuroroute_avg_latency_ms", row["neuroroute_avg_latency_ms"])
+        ),
+        "fixed_avg_latency_ms": float(
+            payload.get("fixed_avg_latency_ms", row["fixed_avg_latency_ms"])
+        ),
+        "cost_saved_pct": float(payload.get("cost_saved_pct", row["cost_saved_pct"])),
+        "latency_saved_pct": float(
+            payload.get("latency_saved_pct", row["latency_saved_pct"])
+        ),
+        "escalation_rate": float(payload.get("escalation_rate", 0.0)),
+    }
 
 
 def save_benchmark_run(

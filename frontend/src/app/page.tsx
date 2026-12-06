@@ -28,11 +28,11 @@ import {
 } from "lucide-react";
 import { HeroSection } from "@/components/HeroSection";
 import { ImpactPanel } from "@/components/ImpactPanel";
+import { HERO, L, type LabelKey } from "@/content/explain";
+import { fmtConfidence, fmtMoney, fmtRoute, fmtTime, plural } from "@/lib/format";
 import { PathwayGraph } from "@/components/PathwayGraph";
 import { TelemetryCharts } from "@/components/TelemetryCharts";
 import { ViewModeProvider, useViewMode } from "@/context/ViewModeContext";
-import { ROUTES, USD_TO_INR } from "@/content/explain";
-import { buildDecisionNarrative } from "@/lib/story";
 import {
   ApiError,
   fetchDocs,
@@ -41,9 +41,7 @@ import {
   fetchRouterStatus,
   fetchTelemetry,
   fetchTrace,
-  getOrCreateSessionId,
   resetPolicy,
-  resetSessionId,
   runBenchmark,
   runInference,
   streamInference,
@@ -54,7 +52,6 @@ import {
 } from "@/lib/api";
 import type {
   BenchmarkResponse,
-  ChatMessage,
   DocInfo,
   HealthResponse,
   InferRequest,
@@ -66,34 +63,41 @@ import type {
   TelemetryResponse,
 } from "@/types/neuroroute";
 
-const PRESETS = [
+const PRESETS: ReadonlyArray<{
+  labelKey: LabelKey;
+  query: string;
+  budget: number;
+  liveOnly?: boolean;
+}> = [
   {
-    label: "Easy: 2+2",
-    query: "What is 2 + 2?",
+    labelKey: "presetEasy",
+    query: "What is the capital of France?",
     budget: 0.5,
   },
   {
-    label: "Policy RAG: Leave rules",
-    query: "What is the PTO annual leave carryover limit?",
+    labelKey: "presetRag",
+    query: "How many unused leave days can I carry over to next year?",
     budget: 0.5,
   },
   {
-    label: "High-Risk Math: Compound ROI",
+    labelKey: "presetMath",
     query:
-      "Calculate 10000 * (1 + 0.08) ** 5 and verify the financial compliance impact.",
+      "If I invest ₹10,000 at 8% a year for 5 years, how much will I have?",
     budget: 0.5,
   },
   {
-    label: "Escalation Trigger: Ambiguous edge case",
-    query: "Maybe it is unclear whether this edge case should escalate?",
-    budget: 0.0,
+    labelKey: "presetVague",
+    query:
+      "Can I get a refund if I cancelled after the deadline but the product was faulty?",
+    budget: 0.5,
   },
   {
-    label: "Catch a hallucination",
+    labelKey: "presetHallucination",
     query: "Who was the obscure 19th-century mayor of Zamunda?",
     budget: 0.5,
+    liveOnly: true,
   },
-] as const;
+];
 
 const SAMPLE_JSON_SCHEMA = JSON.stringify(
   {
@@ -238,8 +242,6 @@ function NeuroRouteDashboard() {
   const [verdictExpanded, setVerdictExpanded] = useState<boolean>(false);
   const [feedbackNote, setFeedbackNote] = useState<string>("");
   const [feedbackSent, setFeedbackSent] = useState<boolean | null>(null);
-  const [sessionId, setSessionId] = useState<string>("");
-  const [thread, setThread] = useState<ChatMessage[]>([]);
   const [schemaOpen, setSchemaOpen] = useState<boolean>(false);
   const [schemaText, setSchemaText] = useState<string>("");
   const [schemaError, setSchemaError] = useState<string | null>(null);
@@ -312,7 +314,6 @@ function NeuroRouteDashboard() {
   }, []);
 
   useEffect(() => {
-    setSessionId(getOrCreateSessionId());
     if (
       typeof window !== "undefined" &&
       window.localStorage.getItem("neuroroute_intro_hidden") === "1"
@@ -427,7 +428,6 @@ function NeuroRouteDashboard() {
       const reqPayload: InferRequest = {
         query: targetQuery,
         budget_preference: budget,
-        ...(sessionId ? { session_id: sessionId } : {}),
         ...(parsedSchema ? { response_schema: parsedSchema } : {}),
         ...(Number.isFinite(parsedCost) && parsedCost > 0
           ? { max_cost_usd: parsedCost }
@@ -447,11 +447,6 @@ function NeuroRouteDashboard() {
       }
       setResult(res);
       setRetryAction(null);
-      setThread((prev) => [
-        ...prev,
-        { role: "user", content: reqPayload.query },
-        { role: "assistant", content: res.answer },
-      ]);
       const [updatedTel, updatedHist] = await Promise.all([
         fetchTelemetry(),
         fetchPolicyHistory(),
@@ -530,18 +525,6 @@ function NeuroRouteDashboard() {
     setExpandedDocs((prev) => ({ ...prev, [docId]: !prev[docId] }));
   };
 
-  const handleNewChat = () => {
-    const freshId = resetSessionId();
-    setSessionId(freshId);
-    setThread([]);
-    setResult(null);
-    setStreamingSteps([]);
-    setStreamingAnswer("");
-    setFeedbackNote("");
-    setFeedbackSent(null);
-    setError(null);
-  };
-
   const handleFeedback = async (correct: boolean) => {
     if (!result) return;
     try {
@@ -592,14 +575,16 @@ function NeuroRouteDashboard() {
             </div>
             <div>
               <h1 className="text-sm font-semibold tracking-tight text-zinc-100">
-                NeuroRoute — Self-Optimizing AI Inference
+                NeuroRoute
               </h1>
               <p className="text-xs text-zinc-300">
-                Routes each query to the cheapest model that can answer it, checks confidence, verifies with tools, and escalates when unsure.
+                {HERO.tagline}
               </p>
-              <p className="text-[11px] text-zinc-400">
-                SNH-AI-02 Observability Console · Default gate 0.75 · adaptive per category
-              </p>
+              {!isSimple && (
+                <p className="text-[11px] text-zinc-400">
+                  SNH-AI-02 Observability Console · Default gate 0.75 · adaptive per category
+                </p>
+              )}
             </div>
           </div>
 
@@ -622,7 +607,7 @@ function NeuroRouteDashboard() {
                     : "text-zinc-400 hover:text-zinc-200"
                 }`}
               >
-                <span aria-hidden="true">👋 </span>Simple
+                Simple
               </button>
               <button
                 type="button"
@@ -634,7 +619,7 @@ function NeuroRouteDashboard() {
                     : "text-zinc-400 hover:text-zinc-200"
                 }`}
               >
-                <span aria-hidden="true">🛠 </span>Engineer
+                Engineer
               </button>
             </div>
             <button
@@ -659,41 +644,26 @@ function NeuroRouteDashboard() {
               How it works
             </button>
             {health ? (
-              <>
-                <span
-                  title={
-                    health.mode === "degraded"
-                      ? health.last_live_error ||
-                        "Live Gemini call failed; falling back to simulation"
-                      : undefined
-                  }
-                  className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 ${
-                    health.mode === "degraded"
-                      ? "border-amber-500/40 bg-amber-500/10 text-amber-300"
-                      : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-                  }`}
-                >
-                  <Activity className="h-3 w-3" />
-                  {health.mode === "degraded" ? "DEGRADED · fallback" : `OK · ${health.mode}`}
-                </span>
-                <span className="rounded-md border border-zinc-800 bg-[#111113] px-2.5 py-1 text-zinc-300">
-                  reqs: {telemetry?.total_requests ?? 0}
-                </span>
-                <span
-                  title={
-                    !benchmark && (telemetry?.total_requests ?? 0) < 5
-                      ? "Need ≥ 5 requests for a stable estimate"
-                      : undefined
-                  }
-                  className="rounded-md border border-emerald-500/25 bg-[#111113] px-2.5 py-1 text-emerald-300"
-                >
-                  {benchmark
-                    ? `bench: −${benchmark.cost_saved_pct.toFixed(0)}% cost`
-                    : (telemetry?.total_requests ?? 0) >= 5
-                      ? `saved: ${(telemetry?.cost_saved_pct ?? 0).toFixed(1)}%`
-                      : "saved: —"}
-                </span>
-              </>
+              <span
+                title={
+                  health.mode === "degraded"
+                    ? health.last_live_error ||
+                      "Live Gemini call failed; falling back to simulation"
+                    : undefined
+                }
+                className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 ${
+                  health.mode === "degraded"
+                    ? "border-amber-500/40 bg-amber-500/10 text-amber-300"
+                    : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                }`}
+              >
+                <Activity className="h-3 w-3" />
+                {health.mode === "degraded"
+                  ? "DEGRADED · fallback"
+                  : isSimple && health.mode === "simulated"
+                    ? "Offline mode"
+                    : `OK · ${health.mode}`}
+              </span>
             ) : wakingTimedOut ? (
               <div className="inline-flex items-center gap-2">
                 <span
@@ -739,24 +709,17 @@ function NeuroRouteDashboard() {
               window.localStorage.setItem("neuroroute_intro_hidden", "1");
             }
           }}
-          onExpand={() => {
-            setIntroHidden(false);
-            setHeroForceExpanded(true);
-            if (typeof window !== "undefined") {
-              window.localStorage.removeItem("neuroroute_intro_hidden");
-            }
-          }}
         />
 
         {/* Query Composer & Controls */}
         <section className="space-y-3.5 rounded-xl border border-zinc-800/90 bg-[#111113] p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]">
           <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
             <span className="mr-1 shrink-0 text-[11px] font-medium uppercase tracking-wider text-zinc-400">
-              Presets:
+              {L("presetsHeading", viewMode)}
             </span>
-            {PRESETS.map((p) => (
+            {PRESETS.filter((p) => !p.liveOnly || health?.mode === "live").map((p) => (
               <button
-                key={p.label}
+                key={p.labelKey}
                 type="button"
                 onClick={() => {
                   setQuery(p.query);
@@ -764,7 +727,7 @@ function NeuroRouteDashboard() {
                 }}
                 className="shrink-0 rounded-md border border-zinc-800 bg-[#09090B] px-2.5 py-1 text-xs font-medium text-zinc-300 transition hover:border-zinc-600 hover:text-zinc-100"
               >
-                {p.label}
+                {L(p.labelKey, viewMode)}
               </button>
             ))}
             {!isSimple && (
@@ -781,13 +744,6 @@ function NeuroRouteDashboard() {
                 JSON schema
               </button>
             )}
-            <button
-              type="button"
-              onClick={handleNewChat}
-              className={`${isSimple ? "ml-auto " : ""}shrink-0 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs font-medium text-zinc-300 transition hover:border-zinc-500 hover:text-zinc-100`}
-            >
-              New chat
-            </button>
           </div>
 
           {!isSimple && schemaOpen && (
@@ -837,34 +793,6 @@ function NeuroRouteDashboard() {
             </div>
           )}
 
-          {thread.length > 0 && (
-            <div className="space-y-1.5 rounded-lg border border-zinc-800/80 bg-[#09090B] p-2.5">
-              <div className="flex items-center justify-between text-[10px] font-medium uppercase tracking-wider text-zinc-400">
-                <span>Session Thread ({Math.floor(thread.length / 2)} turns)</span>
-                <span className="font-mono text-zinc-600">
-                  {sessionId.slice(0, 8)}
-                </span>
-              </div>
-              <div className="max-h-36 space-y-1.5 overflow-y-auto pr-1 text-xs">
-                {thread.slice(-6).map((msg, idx) => (
-                  <div
-                    key={`${msg.role}-${idx}`}
-                    className={`rounded-md px-2.5 py-1.5 ${
-                      msg.role === "user"
-                        ? "border border-zinc-800 bg-zinc-900/70 text-zinc-200"
-                        : "border border-zinc-800/60 bg-[#111113] text-zinc-400"
-                    }`}
-                  >
-                    <span className="mr-1.5 font-mono text-[10px] uppercase text-zinc-400">
-                      {msg.role}:
-                    </span>
-                    <span className="line-clamp-2">{msg.content}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
           <form onSubmit={handleInfer} className="space-y-3">
             <div>
               <label
@@ -898,17 +826,19 @@ function NeuroRouteDashboard() {
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex-1 space-y-1">
                 <div className="flex justify-between text-xs text-zinc-400">
-                  <span>Budget ↔ Accuracy</span>
-                  <span className="font-mono tabular-nums text-zinc-200">
-                    {budget.toFixed(2)}{" "}
-                    <span className="text-zinc-400">
-                      {budget <= 0.25
-                        ? "(Cost-Saver)"
-                        : budget >= 0.75
-                          ? "(Max-Accuracy)"
-                          : "(Balanced)"}
+                  <span>{L("sliderTitle", viewMode)}</span>
+                  {!isSimple && (
+                    <span className="font-mono tabular-nums text-zinc-200">
+                      {budget.toFixed(2)}{" "}
+                      <span className="text-zinc-400">
+                        {budget <= 0.25
+                          ? "(Cost-Saver)"
+                          : budget >= 0.75
+                            ? "(Max-Accuracy)"
+                            : "(Balanced)"}
+                      </span>
                     </span>
-                  </span>
+                  )}
                 </div>
                 <input
                   type="range"
@@ -927,6 +857,20 @@ function NeuroRouteDashboard() {
                   onChange={(e) => setBudget(parseFloat(e.target.value))}
                   className="w-full accent-emerald-400"
                 />
+                <div className="flex justify-between text-[11px] text-zinc-500">
+                  <span>{L("sliderLeft", viewMode)}</span>
+                  <span>{L("sliderMid", viewMode)}</span>
+                  <span>{L("sliderRight", viewMode)}</span>
+                </div>
+                {isSimple && (
+                  <p className="text-[11px] text-zinc-400">
+                    {budget <= 0.25
+                      ? "Prefers the cheapest route; may skip extra checks on borderline questions."
+                      : budget >= 0.75
+                        ? "Prefers careful analysis; costs more but checks more."
+                        : "Balances cost and care."}
+                  </p>
+                )}
               </div>
 
               <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
@@ -978,7 +922,7 @@ function NeuroRouteDashboard() {
                     className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-zinc-100 px-4 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-white disabled:opacity-50 sm:w-auto"
                   >
                     <Play className="h-3.5 w-3.5" />
-                    {inferLoading ? "Running…" : "Run Inference"}
+                    {inferLoading ? (isSimple ? "Asking..." : "Running…") : L("runButton", viewMode)}
                   </button>
                   <button
                     type="button"
@@ -988,7 +932,15 @@ function NeuroRouteDashboard() {
                     className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-2 text-xs font-semibold text-zinc-200 transition hover:border-zinc-500 hover:bg-zinc-800 disabled:opacity-50 sm:w-auto"
                   >
                     <BarChart3 className="h-3.5 w-3.5" />
-                    {benchLoading ? "Benchmarking…" : "Run Benchmark"}
+                    {benchLoading
+                      ? isSimple
+                        ? "Running test..."
+                        : "Benchmarking…"
+                      : isSimple
+                        ? telemetry?.benchmark_size
+                          ? L("benchmarkButton", viewMode).replace("{N}", String(telemetry.benchmark_size))
+                          : "Run the benchmark test"
+                        : L("benchmarkButton", viewMode)}
                   </button>
                 </div>
               </div>
@@ -1070,17 +1022,16 @@ function NeuroRouteDashboard() {
                       result.route
                     )}`}
                   >
-                    <span aria-hidden="true">{ROUTES[result.route].emoji}</span>
-                    {ROUTES[result.route].plain}
+                    {fmtRoute(result.route, "simple")}
                   </span>
                   {result.cache_hit && (
                     <span className="rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 font-medium text-emerald-300">
-                      ♻️ From memory
+                      From memory
                     </span>
                   )}
                   {result.escalated && (
                     <span className="rounded-md border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 font-medium text-amber-300">
-                      Second opinion checked
+                      Second opinion requested
                     </span>
                   )}
                 </div>
@@ -1128,13 +1079,31 @@ function NeuroRouteDashboard() {
                     POLICY PROMOTED
                   </span>
                 )}
-                {(result.verified === false ||
-                  (result.verifier_verdict &&
-                    /^fail/i.test(result.verifier_verdict))) && (
-                  <span className="rounded-md border border-rose-500/45 bg-rose-500/15 px-2.5 py-0.5 font-semibold text-rose-300">
-                    UNVERIFIED
-                  </span>
-                )}
+                {(() => {
+                  const hasVerifierStep =
+                    Boolean(result.verifier_verdict) ||
+                    result.steps.some((s) => s.node_type === "verifier");
+                  if (!hasVerifierStep) return null;
+                  if (result.verified === true) {
+                    return (
+                      <span className="rounded-md border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 font-semibold text-emerald-300">
+                        Verified
+                      </span>
+                    );
+                  }
+                  if (result.execution_mode === "simulated") {
+                    return (
+                      <span className="rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-0.5 font-medium text-zinc-300">
+                        Not verified (demo mode)
+                      </span>
+                    );
+                  }
+                  return (
+                    <span className="rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 font-semibold text-amber-300">
+                      Checker found issues
+                    </span>
+                  );
+                })()}
                 {result.budget_capped && (
                   <span className="rounded-md border border-amber-500/45 bg-amber-500/15 px-2.5 py-0.5 font-semibold text-amber-300">
                     BUDGET CAPPED
@@ -1143,40 +1112,55 @@ function NeuroRouteDashboard() {
               </div>
               )}
 
-              {!isSimple && (
+              {!isSimple && (() => {
+                const basis = result.baseline_comparison.basis ?? "estimated";
+                const basisTitle =
+                  basis === "measured"
+                    ? "Measured: the biggest AI ran as part of this request."
+                    : "Estimated: the biggest AI was not actually run for this question.";
+                const costPct = result.baseline_comparison.cost_saved_pct;
+                const latPct = result.baseline_comparison.latency_saved_pct;
+                const costBadgeCls =
+                  costPct > 0.5
+                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                    : costPct < -0.5
+                      ? "border-amber-500/30 bg-amber-500/10 text-amber-300"
+                      : "border-zinc-700 bg-zinc-900 text-zinc-300";
+                const latBadgeCls =
+                  latPct > 0.5
+                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                    : latPct < -0.5
+                      ? "border-amber-500/30 bg-amber-500/10 text-amber-300"
+                      : "border-zinc-700 bg-zinc-900 text-zinc-300";
+                return (
               <div className="flex flex-wrap gap-1.5 font-mono text-[11px] tabular-nums">
                 <span
-                  className={`rounded-md border px-2.5 py-0.5 ${
-                    result.baseline_comparison.cost_saved_pct >= 0
-                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-                      : "border-amber-500/30 bg-amber-500/10 text-amber-300"
-                  }`}
+                  title={basisTitle}
+                  className={`rounded-md border px-2.5 py-0.5 ${costBadgeCls}`}
                 >
-                  {result.baseline_comparison.cost_saved_pct >= 0
-                    ? `-${result.baseline_comparison.cost_saved_pct.toFixed(1)}% cost`
-                    : `+${Math.abs(
-                        result.baseline_comparison.cost_saved_pct
-                      ).toFixed(1)}% cost`}{" "}
+                  {costPct > 0.5
+                    ? `${Math.round(costPct)}% cheaper than always using the biggest AI`
+                    : costPct < -0.5
+                      ? `${Math.round(Math.abs(costPct))}% more than the biggest AI (extra checks)`
+                      : "Same cost as the biggest AI (this question needed it)"}{" "}
                   (${result.total_cost_usd.toFixed(6)})
+                  {basis === "estimated" && (
+                    <span className="ml-1 text-zinc-400">est.</span>
+                  )}
                 </span>
                 <span
-                  title={
-                    result.baseline_comparison.latency_saved_pct < 0
-                      ? "Escalation trades latency for accuracy."
-                      : undefined
-                  }
-                  className={`rounded-md border px-2.5 py-0.5 ${
-                    result.baseline_comparison.latency_saved_pct >= 0
-                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-                      : "border-amber-500/30 bg-amber-500/10 text-amber-300"
-                  }`}
+                  title={basisTitle}
+                  className={`rounded-md border px-2.5 py-0.5 ${latBadgeCls}`}
                 >
-                  {result.baseline_comparison.latency_saved_pct >= 0
-                    ? `-${result.baseline_comparison.latency_saved_pct.toFixed(1)}%`
-                    : `+${Math.abs(
-                        result.baseline_comparison.latency_saved_pct
-                      ).toFixed(1)}% slower`}{" "}
+                  {latPct > 0.5
+                    ? `${Math.round(latPct)}% faster`
+                    : latPct < -0.5
+                      ? `${Math.round(Math.abs(latPct))}% slower (extra care)`
+                      : "Same speed as the biggest AI"}{" "}
                   ({result.total_latency_ms.toFixed(1)} ms)
+                  {basis === "estimated" && (
+                    <span className="ml-1 text-zinc-400">est.</span>
+                  )}
                 </span>
                 <button
                   type="button"
@@ -1243,7 +1227,8 @@ function NeuroRouteDashboard() {
                   )}
                 </button>
               </div>
-              )}
+                );
+              })()}
             </div>
 
             {result.execution_mode === "simulated" && (
@@ -1252,30 +1237,39 @@ function NeuroRouteDashboard() {
                 className="mb-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-200"
               >
                 <div className="font-medium text-amber-300">
-                  Demo mode: model output is simulated (no live LLM call).
+                  Offline mode: no external AI is being called.
                 </div>
-                {result.fallback_reason && (
-                  <div className="mt-0.5 text-[11px] text-amber-300/80">
+                <div className="mt-0.5 text-[11px] text-amber-200/85">
+                  Answers come from built-in facts, your company documents and an exact calculator. Routing, escalation and cost decisions are real.
+                </div>
+                {!isSimple && result.fallback_reason && (
+                  <div className="mt-0.5 font-mono text-[11px] text-amber-300/75">
                     {result.fallback_reason}
                   </div>
                 )}
               </div>
             )}
 
+            {(() => {
+              const hasStrongDocs = result.rag_sources.some((s) => s.score >= 0.25);
+              const hasSuccessTool = result.tool_outputs.some((t) => t.success);
+              const hasVerifierEvidence =
+                Boolean(result.verifier_verdict) ||
+                result.steps.some((s) => s.node_type === "verifier");
+              const showEvidencePanel =
+                hasStrongDocs || hasSuccessTool || hasVerifierEvidence;
+              return (
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
               {/* Model Final Answer */}
               <div
                 aria-live="polite"
-                className="rounded-lg border border-zinc-800/80 bg-[#09090B]/90 p-3.5 lg:col-span-2"
+                className={`rounded-lg border border-zinc-800/80 bg-[#09090B]/90 p-3.5 ${
+                  showEvidencePanel ? "lg:col-span-2" : "lg:col-span-3"
+                }`}
               >
                 <div className="mb-1.5 flex items-center justify-between">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
                     {lastUsedSchema ? "Structured JSON Output" : "Final Answer"}
-                    {result.execution_mode === "simulated" && (
-                      <span className="ml-1.5 font-normal lowercase text-amber-300/90">
-                        (simulated)
-                      </span>
-                    )}
                   </span>
                   <div className="flex items-center gap-1.5">
                     <button
@@ -1315,30 +1309,70 @@ function NeuroRouteDashboard() {
                     )}
                   </div>
                 </div>
-                <div className="mb-3 rounded-lg border border-zinc-800 bg-[#111113] px-3 py-2 text-xs leading-relaxed text-zinc-200">
-                  {buildDecisionNarrative(result)}
-                </div>
+                {result.story && result.story.length > 0 && (
+                  <ul className="mb-3 space-y-1 rounded-lg border border-zinc-800 bg-[#111113] px-3 py-2 text-xs leading-relaxed text-zinc-200">
+                    {result.story.map((line, idx) => (
+                      <li key={idx} className="flex items-start gap-2">
+                        <span aria-hidden="true" className="text-zinc-400">
+                          •
+                        </span>
+                        <span>{line}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
 
                 {isSimple && (() => {
-                  const inrCost = result.total_cost_usd * USD_TO_INR;
-                  const timeSec = (result.total_latency_ms / 1000).toFixed(2);
-                  const savedPct = Math.round(result.baseline_comparison.cost_saved_pct);
-                  const threshold = result.active_threshold ?? 0.75;
-                  const isVerified =
-                    Boolean(result.verifier_verdict) && result.verified !== false;
-                  const isConfident =
-                    !result.verifier_verdict &&
-                    result.verified !== false &&
-                    result.confidence >= threshold;
-                  const statusLabel = isVerified
-                    ? "✓ Verified"
-                    : isConfident
-                      ? "✓ Confident"
-                      : "⚠ Needs review";
-                  const statusClass =
-                    isVerified || isConfident
+                  const costPct = result.baseline_comparison.cost_saved_pct;
+                  const latPct = result.baseline_comparison.latency_saved_pct;
+                  const basis = result.baseline_comparison.basis ?? "estimated";
+                  const basisTitle =
+                    basis === "measured"
+                      ? "Measured: the biggest AI ran as part of this request."
+                      : "Estimated: the biggest AI was not actually run for this question.";
+                  const costCls =
+                    costPct > 0.5
                       ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-                      : "border-amber-500/40 bg-amber-500/10 text-amber-300";
+                      : costPct < -0.5
+                        ? "border-amber-500/30 bg-amber-500/10 text-amber-300"
+                        : "border-zinc-700 bg-zinc-900 text-zinc-300";
+                  const costLabel =
+                    costPct > 0.5
+                      ? `${Math.round(costPct)}% cheaper than always using the biggest AI`
+                      : costPct < -0.5
+                        ? `${Math.round(Math.abs(costPct))}% more than the biggest AI (extra checks)`
+                        : "Same cost as the biggest AI (this question needed it)";
+                  const latCls =
+                    latPct > 0.5
+                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                      : latPct < -0.5
+                        ? "border-amber-500/30 bg-amber-500/10 text-amber-300"
+                        : "border-zinc-700 bg-zinc-900 text-zinc-300";
+                  const latLabel =
+                    latPct > 0.5
+                      ? `${Math.round(latPct)}% faster`
+                      : latPct < -0.5
+                        ? `${Math.round(Math.abs(latPct))}% slower (extra care)`
+                        : "Same speed as the biggest AI";
+                  const hasVerifierStep =
+                    Boolean(result.verifier_verdict) ||
+                    result.steps.some((s) => s.node_type === "verifier");
+                  const verificationChip = !hasVerifierStep
+                    ? null
+                    : result.verified === true
+                      ? {
+                          label: "Verified",
+                          cls: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
+                        }
+                      : result.execution_mode === "simulated"
+                        ? {
+                            label: "Not verified (demo mode)",
+                            cls: "border-zinc-700 bg-zinc-900 text-zinc-300",
+                          }
+                        : {
+                            label: "Checker found issues",
+                            cls: "border-amber-500/40 bg-amber-500/10 text-amber-300",
+                          };
 
                   return (
                     <div className="mb-3 flex flex-wrap gap-1.5 text-[11px]">
@@ -1347,29 +1381,43 @@ function NeuroRouteDashboard() {
                           result.route
                         )}`}
                       >
-                        <span aria-hidden="true">{ROUTES[result.route].emoji}</span>
-                        {ROUTES[result.route].plain}
-                      </span>
-                      <span className="rounded-md border border-zinc-800 bg-[#111113] px-2 py-0.5 font-mono tabular-nums text-zinc-300">
-                        ₹{inrCost.toFixed(3)} (${result.total_cost_usd.toFixed(4)})
-                      </span>
-                      <span className="rounded-md border border-zinc-800 bg-[#111113] px-2 py-0.5 font-mono tabular-nums text-zinc-300">
-                        {timeSec}s
+                        {fmtRoute(result.route, "simple")}
                       </span>
                       <span
-                        className={`rounded-md border px-2 py-0.5 font-medium ${
-                          savedPct >= 0
-                            ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-                            : "border-amber-500/30 bg-amber-500/10 text-amber-300"
-                        }`}
+                        title={`$${result.total_cost_usd.toFixed(6)} USD`}
+                        className="rounded-md border border-zinc-800 bg-[#111113] px-2 py-0.5 font-mono tabular-nums text-zinc-300"
                       >
-                        {savedPct >= 0
-                          ? `${savedPct}% cheaper than Heavyweight`
-                          : `${Math.abs(savedPct)}% costlier than Heavyweight`}
+                        {fmtMoney(result.total_cost_usd, "simple")}
                       </span>
-                      <span className={`rounded-md border px-2 py-0.5 font-medium ${statusClass}`}>
-                        {statusLabel}
+                      <span className="rounded-md border border-zinc-800 bg-[#111113] px-2 py-0.5 font-mono tabular-nums text-zinc-300">
+                        {fmtTime(result.total_latency_ms, "simple")}
                       </span>
+                      <span className="rounded-md border border-zinc-800 bg-[#111113] px-2 py-0.5 text-zinc-300">
+                        {fmtConfidence(result.confidence, "simple")}
+                      </span>
+                      <span
+                        title={basisTitle}
+                        className={`rounded-md border px-2 py-0.5 font-medium ${costCls}`}
+                      >
+                        {costLabel}
+                        {basis === "estimated" && (
+                          <span className="ml-1 text-zinc-400">est.</span>
+                        )}
+                      </span>
+                      <span
+                        title={basisTitle}
+                        className={`rounded-md border px-2 py-0.5 font-medium ${latCls}`}
+                      >
+                        {latLabel}
+                        {basis === "estimated" && (
+                          <span className="ml-1 text-zinc-400">est.</span>
+                        )}
+                      </span>
+                      {verificationChip && (
+                        <span className={`rounded-md border px-2 py-0.5 font-medium ${verificationChip.cls}`}>
+                          {verificationChip.label}
+                        </span>
+                      )}
                     </div>
                   );
                 })()}
@@ -1379,14 +1427,28 @@ function NeuroRouteDashboard() {
                     <code>{renderHighlightedJson(result.answer)}</code>
                   </pre>
                 ) : (
-                  <p
-                    className={`whitespace-pre-wrap text-sm leading-relaxed ${
-                      result.execution_mode === "simulated"
-                        ? "text-zinc-400"
-                        : "text-zinc-100"
-                    }`}
-                  >
+                  <p className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-100">
                     {result.answer}
+                  </p>
+                )}
+                {result.offline_source && (
+                  <div className="mt-2 text-[11px] text-zinc-400">
+                    {result.offline_source === "built_in_facts"
+                      ? "Source: built-in facts"
+                      : result.offline_source === "conversion"
+                        ? "Source: unit conversion (exact formula)"
+                        : result.offline_source === "calculator"
+                          ? "Source: calculator (exact)"
+                          : result.offline_source === "documents"
+                            ? "Source: company documents"
+                            : "Source: none (needs live AI)"}
+                  </div>
+                )}
+                {!showEvidencePanel && (
+                  <p className="mt-2 text-[11px] text-zinc-400">
+                    {isSimple
+                      ? "No documents or calculations were needed for this question."
+                      : "No RAG sources, tool outputs or verifier for this request."}
                   </p>
                 )}
                 <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-zinc-800/80 pt-2.5">
@@ -1429,9 +1491,10 @@ function NeuroRouteDashboard() {
               </div>
 
               {/* Evidence Output (RAG Citations + AST Sandbox + Verifier) */}
-              <div className="space-y-2.5 rounded-lg border border-zinc-800/80 bg-[#09090B]/90 p-3.5 text-xs">
+              {showEvidencePanel && (
+              <div className="self-start space-y-2.5 rounded-lg border border-zinc-800/80 bg-[#09090B]/90 p-3.5 text-xs">
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-                  Evidence &amp; Verification
+                  {L("evidenceTitle", viewMode)}
                 </div>
 
                 {result.rag_sources.length > 0 && (() => {
@@ -1500,7 +1563,9 @@ function NeuroRouteDashboard() {
                     <div className="space-y-1.5">
                       <div className="flex items-center gap-1.5 text-[11px] font-medium text-sky-300">
                         <BookOpen className="h-3.5 w-3.5" />
-                        RAG Sources ({strongSources.length})
+                        {isSimple
+                          ? `${plural(strongSources.length, "Company document", "Company documents")} (${strongSources.length})`
+                          : `${plural(strongSources.length, "RAG Source", "RAG Sources")} (${strongSources.length})`}
                       </div>
                       {strongSources.length === 0 && (
                         <p className="text-[11px] text-zinc-400">
@@ -1522,7 +1587,7 @@ function NeuroRouteDashboard() {
                             ) : (
                               <ChevronRight className="h-3 w-3" />
                             )}
-                            Weak matches ({weakSources.length})
+                            {plural(weakSources.length, "Weak match", "Weak matches")} ({weakSources.length})
                           </button>
                           {showWeakMatches && (
                             <div className="mt-1.5 space-y-1.5">
@@ -1541,7 +1606,7 @@ function NeuroRouteDashboard() {
                   <div className="space-y-1.5">
                     <div className="flex items-center gap-1.5 text-[11px] font-medium text-violet-300">
                       <Terminal className="h-3.5 w-3.5" />
-                      Python AST Sandbox
+                      {isSimple ? "Exact calculator" : "Python AST Sandbox"}
                     </div>
                     {result.tool_outputs.map((tool, idx) => (
                       <div
@@ -1566,8 +1631,17 @@ function NeuroRouteDashboard() {
                   </div>
                 )}
 
-                {result.verifier_verdict && (() => {
-                  const isLong = result.verifier_verdict.length > 160;
+                {(result.verifier_verdict ||
+                  result.steps.some((s) => s.node_type === "verifier")) && (() => {
+                  if (result.execution_mode === "simulated") {
+                    return (
+                      <div className="rounded border border-zinc-800 bg-[#111113] px-2.5 py-2 text-[11px] text-zinc-400">
+                        Verification runs only with the live AI.
+                      </div>
+                    );
+                  }
+                  const verdictText = result.verifier_verdict || "";
+                  const isLong = verdictText.length > 160;
                   return (
                     <div className="rounded border border-violet-500/30 bg-violet-500/[0.07] px-2.5 py-2 text-[11px] text-zinc-300">
                       <p
@@ -1578,7 +1652,7 @@ function NeuroRouteDashboard() {
                         <span className="font-semibold text-violet-300">
                           Verifier:
                         </span>{" "}
-                        {result.verifier_verdict}
+                        {verdictText}
                       </p>
                       {isLong && (
                         <button
@@ -1601,7 +1675,10 @@ function NeuroRouteDashboard() {
                     </p>
                   )}
               </div>
+              )}
             </div>
+              );
+            })()}
           </section>
         )}
 
@@ -1668,7 +1745,12 @@ function NeuroRouteDashboard() {
         )}
 
         {/* Why This Matters Impact Panel */}
-        <ImpactPanel telemetry={telemetry} benchmark={benchmark} />
+        <ImpactPanel
+          telemetry={telemetry}
+          benchmark={benchmark}
+          onRunBenchmark={() => void handleBenchmark()}
+          benchLoading={benchLoading}
+        />
 
         {/* Executive Telemetry & Policy Studio */}
         <TelemetryCharts

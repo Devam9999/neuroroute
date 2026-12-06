@@ -1,32 +1,19 @@
 "use client";
 
-import { ArrowDown } from "lucide-react";
+import { ArrowDown, Stethoscope } from "lucide-react";
 import { HERO, ROUTES } from "@/content/explain";
 
 interface HeroSectionProps {
   collapsed: boolean;
   onDismiss: () => void;
-  onExpand: () => void;
 }
 
 export function HeroSection({
   collapsed,
   onDismiss,
-  onExpand,
 }: HeroSectionProps) {
   if (collapsed) {
-    return (
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800/90 bg-[#111113] px-4 py-2.5 text-xs text-zinc-300">
-        <span className="truncate">{HERO.tagline}</span>
-        <button
-          type="button"
-          onClick={onExpand}
-          className="shrink-0 font-medium text-sky-400 underline decoration-sky-500/40 underline-offset-4 hover:text-sky-300"
-        >
-          What is this?
-        </button>
-      </div>
-    );
+    return null;
   }
 
   return (
@@ -38,9 +25,6 @@ export function HeroSection({
             <h2 className="text-base font-bold tracking-tight text-zinc-100 sm:text-lg">
               {HERO.title}
             </h2>
-            <p className="mt-0.5 text-sm font-medium leading-snug text-emerald-300">
-              {HERO.tagline}
-            </p>
           </div>
 
           <p className="text-xs leading-relaxed text-zinc-300">
@@ -51,9 +35,7 @@ export function HeroSection({
           </p>
 
           <div className="flex items-start gap-2 rounded-lg border border-zinc-800 bg-[#09090B] px-3 py-2 text-xs italic text-zinc-300">
-            <span aria-hidden="true" className="shrink-0 not-italic">
-              🏥
-            </span>
+            <Stethoscope className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden="true" />
             <span>{HERO.analogy}</span>
           </div>
         </div>
@@ -163,10 +145,10 @@ export function HeroSection({
               fontSize="12"
               fontWeight="600"
             >
-              {ROUTES.fast.emoji} {ROUTES.fast.plain}
+              {ROUTES.fast.plain}
             </text>
             <text x="166" y="47" fill="#a7f3d0" fontSize="10">
-              🪙
+              Low cost
             </text>
 
             {/* Lane 2: Moderate / RAG */}
@@ -189,10 +171,10 @@ export function HeroSection({
               fontSize="12"
               fontWeight="600"
             >
-              {ROUTES.moderate.emoji} {ROUTES.moderate.plain}
+              {ROUTES.moderate.plain}
             </text>
             <text x="166" y="113" fill="#bae6fd" fontSize="10">
-              🪙🪙
+              Medium cost
             </text>
 
             {/* Lane 3: High-Risk */}
@@ -215,10 +197,10 @@ export function HeroSection({
               fontSize="12"
               fontWeight="600"
             >
-              {ROUTES.high_risk.emoji} {ROUTES.high_risk.plain}
+              {ROUTES.high_risk.plain}
             </text>
             <text x="166" y="179" fill="#ddd6fe" fontSize="10">
-              🪙🪙🪙🪙
+              Higher cost + checks
             </text>
 
             {/* Dashed second-opinion arrow from fast/moderate to high_risk */}

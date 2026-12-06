@@ -274,7 +274,7 @@ def benchmark(
     payload: BenchmarkRequest | None = Body(default=None),
     x_admin_key: str | None = Header(default=None, alias="X-Admin-Key"),
 ) -> BenchmarkResponse:
-    """Run the 15-query mixed benchmark suite comparing Fixed Heavy vs. NeuroRoute."""
+    """Run the mixed benchmark suite comparing Fixed Heavy vs. NeuroRoute."""
     is_live_mode = llm_client_mod.settings.gemini_configured and not (
         payload and payload.force_simulation
     )

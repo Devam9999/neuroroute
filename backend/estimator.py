@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from typing import Literal
 
+from sandbox import translate_money_question
+
 RoutePath = Literal["fast", "moderate", "high_risk"]
 ComplexityLabel = Literal["low", "medium", "high"]
 
@@ -93,6 +95,18 @@ _PLAIN_MATH_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
+_CONDITION_WORDS_RE = re.compile(
+    r"\b(?:if|unless|when|in\s+case|provided)\b", re.IGNORECASE
+)
+_CONTRAST_WORDS_RE = re.compile(
+    r"\b(?:but|however|although|even\s+though|except|yet|whereas)\b", re.IGNORECASE
+)
+
+
+def has_conflicting_conditions(query: str) -> bool:
+    """Return True when a query contains both a condition word and a contrast word."""
+    return bool(_CONDITION_WORDS_RE.search(query) and _CONTRAST_WORDS_RE.search(query))
+
 
 def estimate_complexity(query: str, budget_preference: float = 0.5) -> dict:
     """
@@ -127,7 +141,7 @@ def estimate_complexity(query: str, budget_preference: float = 0.5) -> dict:
     # Domain / local RAG signals
     doc_hits = [kw for kw in _DOMAIN_DOC_KEYWORDS if kw in lower]
     if doc_hits:
-        score += min(0.32, 0.18 + 0.05 * len(doc_hits))
+        score += min(0.28, 0.18 + 0.04 * len(doc_hits))
         signals.append(f"domain_docs:{','.join(doc_hits[:3])}")
 
     # High-risk / analytical / math signals
@@ -152,6 +166,13 @@ def estimate_complexity(query: str, budget_preference: float = 0.5) -> dict:
     elif _PLAIN_MATH_PATTERN.search(q):
         score += 0.30
         signals.append("numeric_computation")
+    elif translate_money_question(q) is not None:
+        score += 0.56
+        signals.append("numeric_computation")
+
+    if has_conflicting_conditions(q):
+        score += 0.10
+        signals.append("conflicting_conditions")
 
     # Budget preference adjustment (-0.20 at 0.0 cost-saving, +0.22 at 1.0 max-accuracy)
     budget_shift = (budget_pref - 0.5) * 0.42

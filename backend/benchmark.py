@@ -1,4 +1,4 @@
-"""15-query mixed benchmark suite comparing Fixed Heavy Pipeline vs. NeuroRoute."""
+"""Mixed benchmark suite comparing Fixed Heavy Pipeline vs. NeuroRoute."""
 
 from __future__ import annotations
 
@@ -107,14 +107,26 @@ BENCHMARK_SUITE: tuple[BenchmarkCase, ...] = (
     ),
     # Escalation cases (2) -> Initial Fast Path escalating due to low confidence
     BenchmarkCase(
-        "Maybe it is unclear whether this edge case should escalate?",
-        "escalation",
-        0.0,
+        "If I invest ₹10,000 at 8% a year for 5 years, how much will I have?",
+        "high_risk",
+        0.5,
+        expected_number=14693.280768,
     ),
     BenchmarkCase(
-        "Not sure if this ambiguous billing rule depends on hidden terms?",
+        "What is 18% GST on ₹2,500?",
+        "high_risk",
+        0.5,
+        expected_number=450.0,
+    ),
+    BenchmarkCase(
+        "Can I get a refund if I cancelled after the deadline but the product was faulty?",
         "escalation",
-        0.0,
+        0.5,
+    ),
+    BenchmarkCase(
+        "Should we roll back the deployment if error rates are rising but the canary looks healthy?",
+        "escalation",
+        0.5,
     ),
 )
 
@@ -166,6 +178,15 @@ def _evaluate_accuracy(case: BenchmarkCase, res: InferResponse) -> tuple[bool, s
         return True, f"Route={res.route}, tool={case.expected_number}"
 
     return True, f"Route={res.route}"
+
+
+def get_benchmark_metadata() -> tuple[int, dict[str, int]]:
+    """Return total benchmark query count and per-category counts."""
+    order = ("easy", "rag", "high_risk", "escalation")
+    counts = {cat: 0 for cat in order}
+    for case in BENCHMARK_SUITE:
+        counts[case.category] = counts.get(case.category, 0) + 1
+    return len(BENCHMARK_SUITE), counts
 
 
 def run_benchmark_suite(

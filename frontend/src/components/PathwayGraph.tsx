@@ -18,8 +18,43 @@ import {
   X,
 } from "lucide-react";
 import { useViewMode } from "@/context/ViewModeContext";
-import { ROUTES, STAGES as EXPLAIN_STAGES, type StageKey } from "@/content/explain";
+import {
+  L,
+  ROUTES,
+  STAGE_SIMPLE_SUBTITLES,
+  STAGES as EXPLAIN_STAGES,
+  type LabelMode,
+  type StageKey,
+} from "@/content/explain";
+import { fmtMoney, fmtRoute, fmtTime, plural } from "@/lib/format";
 import type { InferResponse, RoutePath, StepTrace } from "@/types/neuroroute";
+
+function getStageLabel(stageId: string, mode: LabelMode, fallback: string): string {
+  if (stageId === "input") return L("stageInput", mode);
+  if (stageId === "estimator") return L("stageEstimator", mode);
+  if (stageId === "pathway") return L("stagePathway", mode);
+  if (stageId === "confidence") return L("stageGate", mode);
+  if (stageId === "escalation_verifier") return L("stageEscalation", mode);
+  if (stageId === "output") return L("stageOutput", mode);
+  return fallback;
+}
+
+function getSimpleStageSubtitle(stageId: string, fallback: string): string {
+  if (stageId === "input") return STAGE_SIMPLE_SUBTITLES.input;
+  if (stageId === "estimator") return STAGE_SIMPLE_SUBTITLES.estimator;
+  if (stageId === "pathway") return STAGE_SIMPLE_SUBTITLES.pathway;
+  if (stageId === "confidence") return STAGE_SIMPLE_SUBTITLES.gate;
+  if (stageId === "escalation_verifier") return STAGE_SIMPLE_SUBTITLES.escalation;
+  if (stageId === "output") return STAGE_SIMPLE_SUBTITLES.output;
+  return fallback;
+}
+
+function getPlainStepDetail(detail: string, stageId: string, fallback: string): string {
+  if (/gemini|high_risk|rag_|ast|_[a-z]|[A-Z]+_[A-Z]+|\$0\.| ms\b|\btok\b/i.test(detail)) {
+    return getSimpleStageSubtitle(stageId, fallback);
+  }
+  return detail;
+}
 
 interface PathwayGraphProps {
   result: InferResponse | null;
@@ -181,7 +216,7 @@ function describeStageForQuery(stageId: string, result: InferResponse): string {
   if (stageId === "pathway") {
     if (result.cache_hit) return "Skipped because memory already had the answer.";
     if (result.rag_sources.length > 0) {
-      return `Used ${ROUTES[result.route].plain} and retrieved ${result.rag_sources.length} document(s).`;
+      return `Used ${ROUTES[result.route].plain} and retrieved ${result.rag_sources.length} ${plural(result.rag_sources.length, "document", "documents")}.`;
     }
     if (result.tool_outputs.length > 0) {
       return `Used ${ROUTES[result.route].plain} with the exact calculator (${result.tool_outputs[0].expression} = ${result.tool_outputs[0].result}).`;
@@ -204,8 +239,8 @@ function describeStageForQuery(stageId: string, result: InferResponse): string {
     }
     return "Not needed — the first answer was already confident enough.";
   }
-  const sec = (result.total_latency_ms / 1000).toFixed(2);
-  return `Completed in ${sec}s (${Math.round(result.baseline_comparison.cost_saved_pct)}% cheaper than Heavyweight).`;
+  const sec = fmtTime(result.total_latency_ms, "simple");
+  return `Completed in ${sec} (${Math.round(result.baseline_comparison.cost_saved_pct)}% cheaper than always using the biggest AI).`;
 }
 
 export function PathwayGraph({
@@ -329,9 +364,11 @@ export function PathwayGraph({
               }
               className="rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[11px] font-medium text-emerald-300"
             >
-              {result.cache_type === "semantic"
-                ? `SEMANTIC HIT ${(result.cache_similarity ?? 0).toFixed(2)}`
-                : "CACHE HIT · 0 tokens · $0"}
+              {isSimple
+                ? "From memory"
+                : result.cache_type === "semantic"
+                  ? `SEMANTIC HIT ${(result.cache_similarity ?? 0).toFixed(2)}`
+                  : "CACHE HIT · 0 tokens · $0"}
             </span>
           )}
         </div>
@@ -437,20 +474,12 @@ export function PathwayGraph({
                   </span>
                 </div>
                 <div className="mt-2 text-xs font-semibold leading-tight tracking-tight">
-                  {isSimple
-                    ? stage.id === "input"
-                      ? EXPLAIN_STAGES.input.plain
-                      : stage.id === "pathway"
-                        ? EXPLAIN_STAGES.pathway.plain
-                        : stage.id === "escalation_verifier"
-                          ? EXPLAIN_STAGES.escalation.plain
-                          : EXPLAIN_STAGES.output.plain
-                    : stage.label}
+                  {getStageLabel(stage.id, viewMode, stage.label)}
                 </div>
                 <div className="mt-0.5 text-[11px] opacity-70">
                   {isSimple
                     ? stage.id === "pathway" && result
-                      ? `${ROUTES[result.route].emoji} ${ROUTES[result.route].plain}`
+                      ? fmtRoute(result.route, "simple")
                       : stage.id === "input" && result?.cache_hit
                         ? "From memory"
                         : stage.id === "escalation_verifier"
@@ -459,7 +488,7 @@ export function PathwayGraph({
                             : skipped
                               ? "Not needed"
                               : "Reviewed"
-                          : stage.subtitle
+                          : getSimpleStageSubtitle(stage.id, stage.subtitle)
                     : stage.id === "input" && result?.cache_hit
                       ? result.cache_type === "semantic"
                         ? `SEMANTIC HIT ${(result.cache_similarity ?? 0).toFixed(2)}`
@@ -597,7 +626,7 @@ export function PathwayGraph({
       <div className="mt-3.5 rounded-lg border border-zinc-800/80 bg-[#09090B]/90 p-3">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800/80 pb-2">
           <span className="text-xs font-medium text-zinc-200">
-            Inspector · <span className="text-zinc-400">{activeStage.label}</span>
+            Inspector · <span className="text-zinc-400">{getStageLabel(activeStage.id, viewMode, activeStage.label)}</span>
           </span>
           <div className="flex items-center gap-2 text-[11px] text-zinc-400">
             {!isSimple && result?.confidence_method && (
@@ -615,15 +644,23 @@ export function PathwayGraph({
 
         {!result ? (
           <p className="mt-2.5 text-xs text-zinc-400">
-            Run an inference query or choose a preset to watch node-by-node execution.
+            {isSimple
+              ? "Ask a question or pick an example above to see each step."
+              : "Run an inference query or choose a preset to watch node-by-node execution."}
           </p>
         ) : matchedSteps.length === 0 ? (
           <p className="mt-2.5 text-xs text-zinc-400">
-            Skipped for{" "}
-            <span className="font-mono text-zinc-300">
-              {result.cache_hit ? "cache_hit" : result.route}
-            </span>
-            .
+            {isSimple
+              ? `Not needed for ${result.cache_hit ? "a repeated question" : fmtRoute(result.route, "simple")}.`
+              : (
+                <>
+                  Skipped for{" "}
+                  <span className="font-mono text-zinc-300">
+                    {result.cache_hit ? "cache_hit" : result.route}
+                  </span>
+                  .
+                </>
+              )}
           </p>
         ) : (
           <div className="mt-2.5 space-y-1.5">
@@ -634,27 +671,43 @@ export function PathwayGraph({
               >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium text-zinc-100">{step.name}</span>
-                    <span className="rounded bg-zinc-800/90 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
-                      {step.tier}
+                    <span className="font-medium text-zinc-100">
+                      {isSimple ? getStageLabel(activeStage.id, "simple", activeStage.label) : step.name}
                     </span>
-                    <span
-                      className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
-                        step.status === "failed"
-                          ? "bg-rose-500/15 text-rose-300"
-                          : step.status === "escalated" || step.status === "capped"
-                            ? "bg-amber-500/15 text-amber-300"
-                            : "bg-emerald-500/15 text-emerald-300"
-                      }`}
-                    >
-                      {step.status}
-                    </span>
+                    {!isSimple && (
+                      <>
+                        <span className="rounded bg-zinc-800/90 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
+                          {step.tier}
+                        </span>
+                        <span
+                          className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
+                            step.status === "failed"
+                              ? "bg-rose-500/15 text-rose-300"
+                              : step.status === "escalated" || step.status === "capped"
+                                ? "bg-amber-500/15 text-amber-300"
+                                : "bg-emerald-500/15 text-emerald-300"
+                          }`}
+                        >
+                          {step.status}
+                        </span>
+                      </>
+                    )}
                   </div>
                   <p className="mt-0.5 truncate text-[11px] text-zinc-400">
-                    {step.detail}
+                    {isSimple
+                      ? getPlainStepDetail(step.detail, activeStage.id, activeStage.subtitle)
+                      : step.detail}
                   </p>
                 </div>
-                {!isSimple && (
+                {isSimple ? (
+                  <div className="flex shrink-0 items-center gap-3 font-mono text-[11px] text-zinc-300 tabular-nums">
+                    <span>{fmtTime(step.latency_ms, "simple")}</span>
+                    <span className="text-zinc-400">·</span>
+                    <span title={`$${step.cost_usd.toFixed(6)} USD`}>
+                      {fmtMoney(step.cost_usd, "simple")}
+                    </span>
+                  </div>
+                ) : (
                   <div className="flex shrink-0 items-center gap-3 font-mono text-[11px] text-zinc-300 tabular-nums">
                     <span>{step.latency_ms.toFixed(1)} ms</span>
                     <span className="text-zinc-400">·</span>

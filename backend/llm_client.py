@@ -14,6 +14,7 @@ from typing import Any, Iterator, Literal
 import numpy as np
 
 from config import settings
+from estimator import has_conflicting_conditions
 from pricing import MODEL_SPECS, TierName, calculate_cost_usd
 from sandbox import extract_math_expression, translate_plain_math
 from schemas import ExecutionMode
@@ -53,6 +54,21 @@ def get_live_health() -> dict[str, Any]:
         "live_calls": live_calls,
         "live_failures": live_failures,
     }
+
+
+def estimate_tokens(prompt: str, tier: TierName) -> tuple[int, int]:
+    """Estimate (prompt_tokens, completion_tokens) consistently with simulation."""
+    word_count = max(8, len(prompt.split()))
+    prompt_tokens = word_count * (
+        2 if tier == "fast" else 5 if tier == "moderate" else 8
+    )
+    completion_midpoints: dict[TierName, int] = {
+        "fast": 50,
+        "moderate": 180,
+        "complex": 320,
+        "verifier": 320,
+    }
+    return prompt_tokens, completion_midpoints[tier]
 
 
 @dataclass(frozen=True)
@@ -125,6 +141,8 @@ class LLMClient:
         simulate_delay: bool = True,
         hallucination_check: bool = True,
         response_schema: dict[str, Any] | None = None,
+        original_query: str | None = None,
+        signals: list[str] | None = None,
     ) -> LLMResult:
         """Execute inference via Gemini API or fall back to deterministic simulation."""
         spec = MODEL_SPECS[tier]
@@ -202,7 +220,9 @@ class LLMClient:
                     text, confidence = self._parse_self_rating(text)
                     used_method = "self_rating"
                 else:
-                    confidence = self._estimate_confidence(prompt, text, tier)
+                    confidence = self._estimate_confidence(
+            prompt, text, tier, original_query=original_query, signals=signals
+        )
                     used_method = "heuristic"
 
                 _record_live_success()
@@ -231,7 +251,13 @@ class LLMClient:
                 if raw_res.execution_mode == "live":
                     return LLMResult(
                         text=raw_res.text,
-                        confidence=self._estimate_confidence(prompt, raw_res.text, tier),
+                        confidence=self._estimate_confidence(
+                        prompt,
+                        raw_res.text,
+                        tier,
+                        original_query=original_query,
+                        signals=signals,
+                    ),
                         prompt_tokens=raw_res.prompt_tokens,
                         completion_tokens=raw_res.completion_tokens,
                         latency_ms=raw_res.latency_ms,
@@ -251,6 +277,8 @@ class LLMClient:
                     simulate_delay=simulate_delay,
                     hallucination_check=hallucination_check,
                     response_schema=response_schema,
+                    original_query=original_query,
+                    signals=signals,
                 )
 
         reason = (
@@ -265,6 +293,8 @@ class LLMClient:
             simulate_delay=simulate_delay,
             hallucination_check=hallucination_check,
             response_schema=response_schema,
+            original_query=original_query,
+            signals=signals,
         )
 
     def _simulate(
@@ -275,6 +305,8 @@ class LLMClient:
         simulate_delay: bool,
         hallucination_check: bool = True,
         response_schema: dict[str, Any] | None = None,
+        original_query: str | None = None,
+        signals: list[str] | None = None,
     ) -> LLMResult:
         """Deterministic, realistic simulation calibrated to each tier's latency/cost."""
         spec = MODEL_SPECS[tier]
@@ -286,8 +318,7 @@ class LLMClient:
             # Cap real sleep slightly for snappy UX while reporting realistic calibrated latency
             time.sleep(min(simulated_latency / 1000.0, 0.35 if tier != "fast" else 0.115))
 
-        word_count = max(8, len(prompt.split()))
-        prompt_tokens = word_count * (2 if tier == "fast" else 5 if tier == "moderate" else 8)
+        prompt_tokens, _ = estimate_tokens(prompt, tier)
         completion_tokens = (
             36 + (digest % 28)
             if tier == "fast"
@@ -301,7 +332,9 @@ class LLMClient:
             if response_schema is not None
             else self._build_simulated_text(prompt, tier)
         )
-        confidence = self._estimate_confidence(prompt, text, tier)
+        confidence = self._estimate_confidence(
+            prompt, text, tier, original_query=original_query, signals=signals
+        )
         sample_texts: tuple[str, str] | None = None
         agreement_score: float | None = None
 
@@ -427,8 +460,21 @@ class LLMClient:
         return cleaned or text, round(score, 3)
 
     @staticmethod
-    def _estimate_confidence(prompt: str, text: str, tier: TierName) -> float:
+    def _estimate_confidence(
+        prompt: str,
+        text: str,
+        tier: TierName,
+        original_query: str | None = None,
+        signals: list[str] | None = None,
+    ) -> float:
         """Deterministic confidence heuristic sensitive to ambiguity and tier strength."""
+        check_text = original_query if original_query is not None else prompt
+        has_conflict = ("conflicting_conditions" in (signals or [])) or has_conflicting_conditions(
+            check_text
+        )
+        if tier in {"fast", "moderate"} and has_conflict:
+            return 0.62
+
         lower = prompt.lower()
         ambiguous_markers = (
             "maybe",
@@ -518,26 +564,9 @@ class LLMClient:
             return "The capital of France is Paris."
         if "2+2" in lower or "2 + 2" in lower:
             return "4."
-        if tier == "fast":
-            return (
-                f"[Simulated {MODEL_SPECS[tier].display_name}] Concise response: "
-                f"Processed '{prompt[:90]}' via the low-latency Fast Path."
-            )
-        if tier == "moderate":
-            return (
-                f"[Simulated {MODEL_SPECS[tier].display_name}] Grounded synthesis: "
-                f"Using retrieved local policy context for '{prompt[:90]}', the relevant "
-                "rules and thresholds have been applied."
-            )
         if tier == "verifier":
-            return (
-                "Verification passed: Reasoning steps, numeric outputs, and policy "
-                "constraints are internally consistent."
-            )
-        return (
-            f"[Simulated {MODEL_SPECS[tier].display_name}] Multi-step analysis: "
-            f"Evaluated '{prompt[:90]}' with structured reasoning and verification checks."
-        )
+            return "Simulated verifier: no real check was performed."
+        return "Offline mode: no live model call was made."
 
     def verify(
         self,

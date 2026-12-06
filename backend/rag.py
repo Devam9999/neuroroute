@@ -40,6 +40,25 @@ _STOPWORDS = {
     "be",
     "this",
     "that",
+    "but",
+    "get",
+    "was",
+    "were",
+    "have",
+    "has",
+    "had",
+    "year",
+    "years",
+    "month",
+    "months",
+    "week",
+    "weeks",
+    "much",
+    "many",
+    "will",
+    "next",
+    "per",
+    "time",
 }
 
 
@@ -52,7 +71,14 @@ class RetrievedChunk:
 
 
 def _tokenize(text: str) -> list[str]:
-    return [t for t in _TOKEN_RE.findall(text.lower()) if t not in _STOPWORDS and len(t) > 1]
+    tokens: list[str] = []
+    for t in _TOKEN_RE.findall(text.lower()):
+        if t in _STOPWORDS or len(t) <= 1 or t.isdigit():
+            continue
+        if len(t) > 4 and t.endswith("s") and not t.endswith("ss"):
+            t = t[:-1]
+        tokens.append(t)
+    return tokens
 
 
 class LocalRAGRetriever:
@@ -123,7 +149,12 @@ class LocalRAGRetriever:
             )
         return docs
 
-    def retrieve(self, query: str, top_k: int = 2) -> list[RetrievedChunk]:
+    def retrieve(
+        self,
+        query: str,
+        top_k: int = 2,
+        domain_keywords: set[str] | frozenset[str] | None = None,
+    ) -> list[RetrievedChunk]:
         if not self._chunks:
             self.reload()
         q_tokens = _tokenize(query)
@@ -154,7 +185,16 @@ class LocalRAGRetriever:
                 c_norm += w_c * w_c
 
             cosine = dot / (math.sqrt(q_norm) * math.sqrt(c_norm)) if q_norm and c_norm else 0.0
-            overlap_bonus = len(set(q_tokens) & set(c_tokens)) / max(1, len(set(q_tokens)))
+            overlap_tokens = set(q_tokens) & set(c_tokens)
+            overlap_count = len(overlap_tokens)
+            if overlap_count < 2:
+                if not (
+                    domain_keywords
+                    and overlap_count == 1
+                    and next(iter(overlap_tokens)) in domain_keywords
+                ):
+                    continue
+            overlap_bonus = overlap_count / max(1, len(set(q_tokens)))
             final_score = round(min(0.99, 0.7 * cosine + 0.3 * overlap_bonus), 3)
             if final_score > 0.05:
                 scored.append(
