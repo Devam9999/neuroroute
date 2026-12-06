@@ -113,13 +113,9 @@ def health_check(probe: bool = False) -> HealthResponse:
     """Return service health, live/degraded/simulated mode, DB readiness, and RAG doc count."""
     docs_count = len(rag_retriever.list_documents())
     gemini_configured = llm_client_mod.settings.gemini_configured
+    model_probes: dict[str, str] | None = None
     if probe and gemini_configured:
-        llm_client_mod.llm_client.generate(
-            prompt="Reply OK",
-            tier="fast",
-            force_simulation=False,
-            simulate_delay=False,
-        )
+        model_probes = llm_client_mod.llm_client.probe_models()
 
     live_health = llm_client_mod.get_live_health()
     if not gemini_configured:
@@ -143,6 +139,7 @@ def health_check(probe: bool = False) -> HealthResponse:
         last_live_error=live_health["last_live_error"],
         live_calls=live_health["live_calls"],
         live_failures=live_health["live_failures"],
+        model_probes=model_probes,
     )
 
 

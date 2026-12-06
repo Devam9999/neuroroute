@@ -117,6 +117,7 @@ export interface HealthResponse {
   last_live_error?: string | null;
   live_calls?: number;
   live_failures?: number;
+  model_probes?: Record<string, string> | null;
   version: string;
 }
 

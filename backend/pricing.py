@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import json
+import os
 from pathlib import Path
 from typing import Literal
 
@@ -17,7 +18,7 @@ PRICING_JSON_PATH = BASE_DIR / "data" / "pricing.json"
 _TIER_DEFAULTS: dict[TierName, tuple[str, float, float, float]] = {
     "fast": ("Gemini 2.5 Flash-Lite", 0.000075, 0.000300, 115.0),
     "moderate": ("Gemini 2.5 Flash", 0.000150, 0.000600, 560.0),
-    "complex": ("Gemini 2.5 Pro", 0.001250, 0.005000, 1950.0),
+    "complex": ("Gemini 2.5 Flash", 0.000150, 0.000600, 560.0),
     "verifier": ("Gemini 2.5 Flash (Verifier)", 0.000150, 0.000600, 550.0),
 }
 
@@ -82,6 +83,44 @@ def build_model_specs(
 
 
 MODEL_SPECS: dict[TierName, ModelSpec] = build_model_specs()
+_PRICING_TABLE_CACHE: dict[str, dict[str, float]] = load_pricing_table()
+
+_TIER_ENV_VAR: dict[TierName, str] = {
+    "fast": "MODEL_FAST",
+    "moderate": "MODEL_MODERATE",
+    "complex": "MODEL_COMPLEX",
+    "verifier": "MODEL_VERIFIER",
+}
+
+
+def get_model_spec(tier: TierName) -> ModelSpec:
+    """Return the active ModelSpec for a tier, honoring live MODEL_* env overrides."""
+    base = MODEL_SPECS[tier]
+    env_model = os.getenv(_TIER_ENV_VAR[tier], "").strip()
+    if not env_model or env_model == base.model_id:
+        return base
+    row = _PRICING_TABLE_CACHE.get(env_model)
+    return ModelSpec(
+        tier=tier,
+        model_id=env_model,
+        display_name=env_model,
+        input_cost_per_1k=row["input_cost_per_1k"] if row else base.input_cost_per_1k,
+        output_cost_per_1k=row["output_cost_per_1k"] if row else base.output_cost_per_1k,
+        target_latency_ms=row["target_latency_ms"] if row else base.target_latency_ms,
+    )
+
+
+def calculate_cost_for_model(
+    model_id: str, prompt_tokens: int, completion_tokens: int, fallback_tier: TierName
+) -> float:
+    """Compute USD cost using the pricing row for the specific model_id used."""
+    row = _PRICING_TABLE_CACHE.get(model_id)
+    if row is not None:
+        cost = (prompt_tokens / 1000.0) * row["input_cost_per_1k"] + (
+            completion_tokens / 1000.0
+        ) * row["output_cost_per_1k"]
+        return round(cost, 8)
+    return calculate_cost_usd(fallback_tier, prompt_tokens, completion_tokens)
 
 # Fixed Heavy Pipeline baseline: always runs Complex model + Verifier pass
 FIXED_HEAVY_BASELINE_PROMPT_TOKENS = 950
@@ -95,7 +134,7 @@ def calculate_cost_usd(
     tier: TierName, prompt_tokens: int, completion_tokens: int
 ) -> float:
     """Compute USD cost for a tier given prompt and completion token counts."""
-    spec = MODEL_SPECS[tier]
+    spec = get_model_spec(tier)
     cost = (prompt_tokens / 1000.0) * spec.input_cost_per_1k + (
         completion_tokens / 1000.0
     ) * spec.output_cost_per_1k

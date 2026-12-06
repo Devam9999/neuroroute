@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 from datetime import datetime, timezone
 import hashlib
 import json
+import logging
 import re
 import time
 from dataclasses import dataclass
@@ -15,7 +16,13 @@ import numpy as np
 
 from config import settings
 from estimator import has_conflicting_conditions
-from pricing import MODEL_SPECS, TierName, calculate_cost_usd
+from pricing import (
+    MODEL_SPECS,
+    TierName,
+    calculate_cost_for_model,
+    calculate_cost_usd,
+    get_model_spec,
+)
 from sandbox import extract_math_expression, translate_plain_math
 from schemas import ExecutionMode
 
@@ -25,6 +32,47 @@ try:
 except ImportError:  # pragma: no cover - handled gracefully in fallback
     genai = None  # type: ignore[assignment]
     genai_types = None  # type: ignore[assignment]
+
+
+logger = logging.getLogger(__name__)
+
+_RETRY_FALLBACK_MODEL = "gemini-2.5-flash-lite"
+_RETRYABLE_CODES = {429, 403, 404}
+
+
+def _extract_error_code(exc: Exception) -> int | None:
+    raw = getattr(exc, "code", None)
+    if raw is None:
+        raw = getattr(exc, "status_code", None)
+    if isinstance(raw, int):
+        return raw
+    if isinstance(raw, str) and raw.strip().isdigit():
+        return int(raw.strip())
+    msg = str(exc)
+    for code in _RETRYABLE_CODES:
+        if re.search(rf"\b{code}\b", msg):
+            return code
+    return None
+
+
+def _is_retryable_status(exc: Exception) -> bool:
+    code = _extract_error_code(exc)
+    if code in _RETRYABLE_CODES:
+        return True
+    lower = str(exc).lower()
+    return "resource_exhausted" in lower or "quota" in lower
+
+
+def _format_fallback_reason(exc: Exception, model_id: str) -> str:
+    code = _extract_error_code(exc)
+    lower = str(exc).lower()
+    if isinstance(exc, (TimeoutError, FuturesTimeoutError)) or "timeout" in lower or "timed out" in lower:
+        return f"Gemini timeout ({int(settings.llm_timeout_s)}s) on {model_id}"
+    if code == 429 or "quota" in lower or "resource_exhausted" in lower:
+        return f"Gemini 429 (quota) on {model_id}"
+    if code is not None:
+        return f"Gemini {code} on {model_id}"
+    return f"Gemini {type(exc).__name__} on {model_id}"
 
 
 last_live_success_at: str | None = None
@@ -145,7 +193,7 @@ class LLMClient:
         signals: list[str] | None = None,
     ) -> LLMResult:
         """Execute inference via Gemini API or fall back to deterministic simulation."""
-        spec = MODEL_SPECS[tier]
+        spec = get_model_spec(tier)
 
         if not force_simulation and settings.gemini_configured and genai is not None:
             if self._client is None:
@@ -167,6 +215,7 @@ class LLMClient:
                         prompt=prompt,
                         tier=tier,
                         system_instruction=system_instruction,
+                        model_id=spec.model_id,
                     )
 
                 effective_instruction = system_instruction
@@ -186,60 +235,88 @@ class LLMClient:
                         f"{system_instruction.strip()}\n{rating_hint}".strip()
                     )
 
-                start = time.perf_counter()
                 full_prompt = (
                     f"{effective_instruction.strip()}\n\n{prompt}".strip()
                     if effective_instruction
                     else prompt
                 )
-                gen_kwargs: dict[str, Any] = {
-                    "model": spec.model_id,
-                    "contents": full_prompt,
-                }
-                if response_schema is not None and genai_types is not None:
-                    gen_kwargs["config"] = genai_types.GenerateContentConfig(
-                        response_mime_type="application/json",
-                        response_schema=response_schema,
-                    )
-                response = self._client.models.generate_content(**gen_kwargs)
-                elapsed_ms = (time.perf_counter() - start) * 1000.0
-                text = (getattr(response, "text", None) or "").strip()
-                if not text:
-                    raise ValueError("Empty response from Gemini API")
-
-                usage = getattr(response, "usage_metadata", None)
-                prompt_tokens = int(
-                    getattr(usage, "prompt_token_count", 0)
-                    or max(24, len(full_prompt.split()) * 2)
-                )
-                completion_tokens = int(
-                    getattr(usage, "candidates_token_count", 0)
-                    or max(20, len(text.split()) * 2)
-                )
-                if response_schema is None and method == "self_rating":
-                    text, confidence = self._parse_self_rating(text)
-                    used_method = "self_rating"
-                else:
-                    confidence = self._estimate_confidence(
-            prompt, text, tier, original_query=original_query, signals=signals
-        )
-                    used_method = "heuristic"
-
-                _record_live_success()
-                return LLMResult(
-                    text=text,
-                    confidence=confidence,
-                    prompt_tokens=prompt_tokens,
-                    completion_tokens=completion_tokens,
-                    latency_ms=round(elapsed_ms, 2),
-                    cost_usd=calculate_cost_usd(tier, prompt_tokens, completion_tokens),
+                return self._call_live_single(
+                    prompt=prompt,
+                    full_prompt=full_prompt,
+                    tier=tier,
                     model_id=spec.model_id,
-                    execution_mode="live",
-                    fallback_reason=None,
-                    confidence_method=used_method,
+                    method=method,
+                    response_schema=response_schema,
+                    original_query=original_query,
+                    signals=signals,
                 )
             except Exception as exc:
-                _record_live_failure(exc)
+                code = _extract_error_code(exc)
+                logger.warning(
+                    "Gemini call failed model=%s status_code=%s error=%s",
+                    spec.model_id,
+                    code,
+                    str(exc)[:300],
+                )
+                first_exc = exc
+                if (
+                    tier in {"moderate", "complex", "verifier"}
+                    and spec.model_id != _RETRY_FALLBACK_MODEL
+                    and _is_retryable_status(exc)
+                ):
+                    try:
+                        if (
+                            response_schema is None
+                            and method == "self_consistency"
+                            and hallucination_check
+                            and tier == "moderate"
+                        ):
+                            return self._generate_self_consistent(
+                                prompt=prompt,
+                                tier=tier,
+                                system_instruction=system_instruction,
+                                model_id=_RETRY_FALLBACK_MODEL,
+                            )
+                        effective_instruction = system_instruction
+                        if response_schema is not None:
+                            schema_hint = (
+                                "Return ONLY valid JSON conforming strictly to this JSON Schema:\n"
+                                f"{json.dumps(response_schema)}"
+                            )
+                            effective_instruction = (
+                                f"{system_instruction.strip()}\n{schema_hint}".strip()
+                            )
+                        elif method == "self_rating":
+                            rating_hint = (
+                                "End your reply with a final line exactly: CONFIDENCE: <0.00-1.00>"
+                            )
+                            effective_instruction = (
+                                f"{system_instruction.strip()}\n{rating_hint}".strip()
+                            )
+                        full_prompt = (
+                            f"{effective_instruction.strip()}\n\n{prompt}".strip()
+                            if effective_instruction
+                            else prompt
+                        )
+                        return self._call_live_single(
+                            prompt=prompt,
+                            full_prompt=full_prompt,
+                            tier=tier,
+                            model_id=_RETRY_FALLBACK_MODEL,
+                            method=method,
+                            response_schema=response_schema,
+                            original_query=original_query,
+                            signals=signals,
+                        )
+                    except Exception as retry_exc:
+                        logger.warning(
+                            "Gemini retry failed model=%s status_code=%s error=%s",
+                            _RETRY_FALLBACK_MODEL,
+                            _extract_error_code(retry_exc),
+                            str(retry_exc)[:300],
+                        )
+
+                _record_live_failure(first_exc)
                 from providers.registry import provider_registry
 
                 raw_res, failover_from = provider_registry.generate_with_failover(
@@ -252,12 +329,12 @@ class LLMClient:
                     return LLMResult(
                         text=raw_res.text,
                         confidence=self._estimate_confidence(
-                        prompt,
-                        raw_res.text,
-                        tier,
-                        original_query=original_query,
-                        signals=signals,
-                    ),
+                            prompt,
+                            raw_res.text,
+                            tier,
+                            original_query=original_query,
+                            signals=signals,
+                        ),
                         prompt_tokens=raw_res.prompt_tokens,
                         completion_tokens=raw_res.completion_tokens,
                         latency_ms=raw_res.latency_ms,
@@ -273,7 +350,7 @@ class LLMClient:
                 return self._simulate(
                     prompt=prompt,
                     tier=tier,
-                    fallback_reason=f"Gemini fallback: {type(exc).__name__}",
+                    fallback_reason=_format_fallback_reason(first_exc, spec.model_id),
                     simulate_delay=simulate_delay,
                     hallucination_check=hallucination_check,
                     response_schema=response_schema,
@@ -297,6 +374,124 @@ class LLMClient:
             signals=signals,
         )
 
+    def _call_with_timeout(self, gen_kwargs: dict[str, Any]) -> Any:
+        assert self._client is not None
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            fut = pool.submit(self._client.models.generate_content, **gen_kwargs)
+            return fut.result(timeout=settings.llm_timeout_s)
+
+    def _call_live_single(
+        self,
+        prompt: str,
+        full_prompt: str,
+        tier: TierName,
+        model_id: str,
+        method: str,
+        response_schema: dict[str, Any] | None = None,
+        original_query: str | None = None,
+        signals: list[str] | None = None,
+    ) -> LLMResult:
+        start = time.perf_counter()
+        gen_kwargs: dict[str, Any] = {
+            "model": model_id,
+            "contents": full_prompt,
+        }
+        if response_schema is not None and genai_types is not None:
+            gen_kwargs["config"] = genai_types.GenerateContentConfig(
+                response_mime_type="application/json",
+                response_schema=response_schema,
+            )
+        response = self._call_with_timeout(gen_kwargs)
+        elapsed_ms = (time.perf_counter() - start) * 1000.0
+        text = (getattr(response, "text", None) or "").strip()
+        if not text:
+            raise ValueError("Empty response from Gemini API")
+
+        usage = getattr(response, "usage_metadata", None)
+        prompt_tokens = int(
+            getattr(usage, "prompt_token_count", 0)
+            or max(24, len(full_prompt.split()) * 2)
+        )
+        completion_tokens = int(
+            getattr(usage, "candidates_token_count", 0)
+            or max(20, len(text.split()) * 2)
+        )
+        if response_schema is None and method == "self_rating":
+            text, confidence = self._parse_self_rating(text)
+            used_method = "self_rating"
+        else:
+            confidence = self._estimate_confidence(
+                prompt, text, tier, original_query=original_query, signals=signals
+            )
+            used_method = "heuristic"
+
+        _record_live_success()
+        return LLMResult(
+            text=text,
+            confidence=confidence,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            latency_ms=round(elapsed_ms, 2),
+            cost_usd=calculate_cost_for_model(
+                model_id, prompt_tokens, completion_tokens, tier
+            ),
+            model_id=model_id,
+            execution_mode="live",
+            fallback_reason=None,
+            confidence_method=used_method,
+        )
+
+    def probe_models(self) -> dict[str, str]:
+        """Run a minimal live health probe (Reply OK, max 5 tokens) for each configured model."""
+        if not settings.gemini_configured or genai is None:
+            return {}
+        if self._client is None:
+            try:
+                self._client = self._build_client()
+            except Exception as exc:
+                logger.warning(
+                    "Gemini client init failed error=%s", str(exc)[:300]
+                )
+                return {"client": f"init_error: {str(exc)[:120]}"}
+
+        tiers: tuple[TierName, ...] = ("fast", "moderate", "complex", "verifier")
+        seen_models: list[str] = []
+        for t in tiers:
+            m_id = get_model_spec(t).model_id
+            if m_id not in seen_models:
+                seen_models.append(m_id)
+
+        results: dict[str, str] = {}
+        for m_id in seen_models:
+            try:
+                gen_kwargs: dict[str, Any] = {
+                    "model": m_id,
+                    "contents": "Reply OK",
+                }
+                if genai_types is not None:
+                    gen_kwargs["config"] = genai_types.GenerateContentConfig(
+                        max_output_tokens=5
+                    )
+                resp = self._call_with_timeout(gen_kwargs)
+                text = (getattr(resp, "text", None) or "").strip()
+                if not text:
+                    raise ValueError("Empty probe response")
+                results[m_id] = "ok"
+            except Exception as exc:
+                code = _extract_error_code(exc)
+                logger.warning(
+                    "Gemini probe failed model=%s status_code=%s error=%s",
+                    m_id,
+                    code,
+                    str(exc)[:300],
+                )
+                results[m_id] = (
+                    f"{code}: {str(exc)[:120]}"
+                    if code is not None
+                    else f"{type(exc).__name__}: {str(exc)[:120]}"
+                )
+        return results
+
     def _simulate(
         self,
         prompt: str,
@@ -309,7 +504,7 @@ class LLMClient:
         signals: list[str] | None = None,
     ) -> LLMResult:
         """Deterministic, realistic simulation calibrated to each tier's latency/cost."""
-        spec = MODEL_SPECS[tier]
+        spec = get_model_spec(tier)
         digest = int(hashlib.sha256(f"{tier}:{prompt}".encode("utf-8")).hexdigest()[:8], 16)
         jitter = ((digest % 25) - 12) / 100.0  # -0.12 to +0.12
         simulated_latency = max(45.0, round(spec.target_latency_ms * (1.0 + jitter), 2))
@@ -369,9 +564,11 @@ class LLMClient:
         prompt: str,
         tier: TierName,
         system_instruction: str,
+        model_id: str | None = None,
     ) -> LLMResult:
         """Sample N=2 live completions in parallel at temperature=0.7 and score agreement."""
-        spec = MODEL_SPECS[tier]
+        spec = get_model_spec(tier)
+        active_model = model_id or spec.model_id
         full_prompt = (
             f"{system_instruction.strip()}\n\n{prompt}".strip()
             if system_instruction
@@ -386,7 +583,7 @@ class LLMClient:
         def _sample_once() -> tuple[str, int, int, float]:
             start = time.perf_counter()
             response = self._client.models.generate_content(  # type: ignore[union-attr]
-                model=spec.model_id,
+                model=active_model,
                 contents=full_prompt,
                 config=config,
             )
@@ -408,14 +605,16 @@ class LLMClient:
         with ThreadPoolExecutor(max_workers=2) as pool:
             f1 = pool.submit(_sample_once)
             f2 = pool.submit(_sample_once)
-            t1, p1, c1, l1 = f1.result()
-            t2, p2, c2, l2 = f2.result()
+            t1, p1, c1, l1 = f1.result(timeout=settings.llm_timeout_s)
+            t2, p2, c2, l2 = f2.result(timeout=settings.llm_timeout_s)
 
         agreement = self._compute_agreement(t1, t2)
         confidence = round(0.5 + 0.45 * agreement, 3)
         total_prompt = p1 + p2
         total_completion = c1 + c2
-        total_cost = calculate_cost_usd(tier, total_prompt, total_completion)
+        total_cost = calculate_cost_for_model(
+            active_model, total_prompt, total_completion, tier
+        )
         _record_live_success()
         return LLMResult(
             text=t1,
@@ -424,7 +623,7 @@ class LLMClient:
             completion_tokens=total_completion,
             latency_ms=round(l1 + l2, 2),
             cost_usd=total_cost,
-            model_id=spec.model_id,
+            model_id=active_model,
             execution_mode="live",
             fallback_reason=None,
             confidence_method="self_consistency",

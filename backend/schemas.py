@@ -148,6 +148,7 @@ class HealthResponse(BaseModel):
     last_live_error: str | None = None
     live_calls: int = 0
     live_failures: int = 0
+    model_probes: dict[str, str] | None = None
     version: str = "0.1.0"
 
 

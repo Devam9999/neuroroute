@@ -654,15 +654,17 @@ function NeuroRouteDashboard() {
                 className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 ${
                   health.mode === "degraded"
                     ? "border-amber-500/40 bg-amber-500/10 text-amber-300"
-                    : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                    : health.mode === "live"
+                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                      : "border-zinc-700 bg-[#111113] text-zinc-300"
                 }`}
               >
                 <Activity className="h-3 w-3" />
                 {health.mode === "degraded"
-                  ? "DEGRADED · fallback"
-                  : isSimple && health.mode === "simulated"
-                    ? "Offline mode"
-                    : `OK · ${health.mode}`}
+                  ? "AI busy: using built-in engine"
+                  : health.mode === "live"
+                    ? "Live AI"
+                    : "Built-in answer engine"}
               </span>
             ) : wakingTimedOut ? (
               <div className="inline-flex items-center gap-2">
