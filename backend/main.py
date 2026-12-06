@@ -92,7 +92,15 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # ty
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=list(settings.cors_origins),
+    allow_origins=sorted(
+        {
+            *settings.cors_origins,
+            "http://localhost:3000",
+            "https://neuroroute-virid.vercel.app",
+            "https://neuroroute-9645.vercel.app",
+        }
+    ),
+    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
