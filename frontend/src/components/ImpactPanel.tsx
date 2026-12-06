@@ -296,6 +296,10 @@ export function ImpactPanel({
         </div>
       </div>
 
+      <p className="text-[11px] text-zinc-400">
+        The test uses the built-in answer engine so results are repeatable; routing, escalation and cost logic are the same as live.
+      </p>
+
       <div>
         <button
           type="button"

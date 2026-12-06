@@ -217,7 +217,7 @@ def run_benchmark_suite(
             InferRequest(
                 query=case.query,
                 budget_preference=budget_pref,
-                force_simulation=req.force_simulation,
+                force_simulation=True,
             ),
             simulate_delay=False,
             use_cache=False,
@@ -246,7 +246,7 @@ def run_benchmark_suite(
                 InferRequest(
                     query=case.query,
                     budget_preference=budget_pref,
-                    force_simulation=req.force_simulation,
+                    force_simulation=True,
                 ),
                 simulate_delay=False,
                 use_cache=False,

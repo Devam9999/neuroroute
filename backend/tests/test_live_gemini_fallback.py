@@ -18,8 +18,19 @@ from main import app  # noqa: E402
 HEADERS = {"X-Forwarded-For": "10.60.0.1"}
 
 
-class _FakeRateLimitError(Exception):
-    def __init__(self, message: str = "429 RESOURCE_EXHAUSTED", code: int = 429) -> None:
+@pytest.fixture(autouse=True)
+def _clear_404_cache(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MODEL_FAST", "gemini-3.5-flash-lite")
+    monkeypatch.setenv("MODEL_MODERATE", "gemini-3.5-flash")
+    monkeypatch.setenv("MODEL_COMPLEX", "gemini-3.5-flash")
+    monkeypatch.setenv("MODEL_VERIFIER", "gemini-3.5-flash")
+    llm_client_mod._MODEL_404_UNTIL.clear()
+    yield
+    llm_client_mod._MODEL_404_UNTIL.clear()
+
+
+class _FakeApiError(Exception):
+    def __init__(self, message: str, code: int) -> None:
         super().__init__(message)
         self.code = code
 
@@ -31,7 +42,7 @@ def _fake_response(text: str):
     )
 
 
-def test_429_retries_once_on_flash_lite_and_stays_live(
+def test_429_retries_once_on_model_fast_and_stays_live(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     calls: list[str] = []
@@ -39,8 +50,8 @@ def test_429_retries_once_on_flash_lite_and_stays_live(
     def fake_generate_content(*, model: str, contents: str, config=None):
         calls.append(model)
         if len(calls) == 1:
-            raise _FakeRateLimitError("429 quota exceeded", code=429)
-        return _fake_response("Live fallback reply from flash-lite.")
+            raise _FakeApiError("429 quota exceeded", code=429)
+        return _fake_response("Live fallback reply from model_fast.")
 
     fake_client = SimpleNamespace(
         models=SimpleNamespace(generate_content=fake_generate_content)
@@ -50,7 +61,12 @@ def test_429_retries_once_on_flash_lite_and_stays_live(
     monkeypatch.setattr(
         llm_client_mod,
         "settings",
-        replace(settings, gemini_api_key="test-key", force_simulation=False, confidence_method="heuristic"),
+        replace(
+            settings,
+            gemini_api_key="test-key",
+            force_simulation=False,
+            confidence_method="heuristic",
+        ),
     )
 
     res = llm_client_mod.llm_client.generate(
@@ -61,8 +77,56 @@ def test_429_retries_once_on_flash_lite_and_stays_live(
     )
 
     assert res.execution_mode == "live"
-    assert res.model_id == "gemini-2.5-flash-lite"
-    assert calls == ["gemini-2.5-flash", "gemini-2.5-flash-lite"]
+    assert res.model_id == "gemini-3.5-flash-lite"
+    assert calls == ["gemini-3.5-flash", "gemini-3.5-flash-lite"]
+
+
+def test_404_on_complex_retries_on_model_fast_and_skips_on_second_call(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[str] = []
+
+    def fake_generate_content(*, model: str, contents: str, config=None):
+        calls.append(model)
+        if model == "gemini-3.5-flash":
+            raise _FakeApiError("404 NOT_FOUND", code=404)
+        return _fake_response("Live reply from model_fast.")
+
+    fake_client = SimpleNamespace(
+        models=SimpleNamespace(generate_content=fake_generate_content)
+    )
+    monkeypatch.setattr(llm_client_mod.llm_client, "_client", fake_client)
+    monkeypatch.setattr(
+        llm_client_mod,
+        "settings",
+        replace(
+            settings,
+            gemini_api_key="test-key",
+            force_simulation=False,
+            confidence_method="heuristic",
+        ),
+    )
+
+    first = llm_client_mod.llm_client.generate(
+        prompt="Analyze complex trade-offs.",
+        tier="complex",
+        force_simulation=False,
+        simulate_delay=False,
+    )
+    assert first.execution_mode == "live"
+    assert first.model_id == "gemini-3.5-flash-lite"
+    assert calls == ["gemini-3.5-flash", "gemini-3.5-flash-lite"]
+
+    calls.clear()
+    second = llm_client_mod.llm_client.generate(
+        prompt="Analyze another complex question.",
+        tier="complex",
+        force_simulation=False,
+        simulate_delay=False,
+    )
+    assert second.execution_mode == "live"
+    assert second.model_id == "gemini-3.5-flash-lite"
+    assert calls == ["gemini-3.5-flash-lite"]
 
 
 def test_always_429_falls_back_to_builtin_engine(
@@ -73,7 +137,7 @@ def test_always_429_falls_back_to_builtin_engine(
     database.init_db()
 
     def always_429(*, model: str, contents: str, config=None):
-        raise _FakeRateLimitError("429 quota exceeded", code=429)
+        raise _FakeApiError("429 quota exceeded", code=429)
 
     fake_client = SimpleNamespace(models=SimpleNamespace(generate_content=always_429))
     monkeypatch.setattr(llm_client_mod.llm_client, "_client", fake_client)
@@ -116,7 +180,12 @@ def test_model_complex_env_var_changes_model_used(
     monkeypatch.setattr(
         llm_client_mod,
         "settings",
-        replace(settings, gemini_api_key="test-key", force_simulation=False, confidence_method="heuristic"),
+        replace(
+            settings,
+            gemini_api_key="test-key",
+            force_simulation=False,
+            confidence_method="heuristic",
+        ),
     )
 
     res = llm_client_mod.llm_client.generate(
@@ -129,3 +198,38 @@ def test_model_complex_env_var_changes_model_used(
     assert res.execution_mode == "live"
     assert res.model_id == "gemini-2.5-pro"
     assert calls == ["gemini-2.5-pro"]
+
+
+def test_benchmark_runs_simulated_even_with_live_key_configured(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    test_db = tmp_path / "test_benchmark_sim_only.db"
+    monkeypatch.setattr(database, "settings", replace(settings, db_path=test_db))
+    database.init_db()
+
+    live_calls: list[str] = []
+
+    def fail_if_called(*, model: str, contents: str, config=None):
+        live_calls.append(model)
+        raise AssertionError("Benchmark must not call live Gemini API")
+
+    fake_client = SimpleNamespace(models=SimpleNamespace(generate_content=fail_if_called))
+    monkeypatch.setattr(llm_client_mod.llm_client, "_client", fake_client)
+    monkeypatch.setattr(
+        llm_client_mod,
+        "settings",
+        replace(settings, gemini_api_key="test-key", force_simulation=False),
+    )
+
+    with TestClient(app) as client:
+        resp = client.post(
+            "/api/benchmark",
+            json={"force_simulation": False},
+            headers=HEADERS,
+        )
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["execution_mode"] == "simulated"
+    assert data["accuracy_pct"] == 100.0
+    assert live_calls == []

@@ -36,8 +36,37 @@ except ImportError:  # pragma: no cover - handled gracefully in fallback
 
 logger = logging.getLogger(__name__)
 
-_RETRY_FALLBACK_MODEL = "gemini-2.5-flash-lite"
 _RETRYABLE_CODES = {429, 403, 404}
+_MODEL_404_COOLDOWN_S = 600.0
+_MODEL_404_UNTIL: dict[str, float] = {}
+
+
+def _is_model_unavailable(model_id: str) -> bool:
+    until = _MODEL_404_UNTIL.get(model_id)
+    if until is None:
+        return False
+    if time.monotonic() < until:
+        return True
+    _MODEL_404_UNTIL.pop(model_id, None)
+    return False
+
+
+def _mark_model_404(model_id: str, exc: Exception) -> None:
+    already = _is_model_unavailable(model_id)
+    _MODEL_404_UNTIL[model_id] = time.monotonic() + _MODEL_404_COOLDOWN_S
+    if not already:
+        logger.warning(
+            "Gemini model unavailable (skipping for 10m) model=%s status_code=404 error=%s",
+            model_id,
+            str(exc)[:300],
+        )
+
+
+def _active_model_id(tier: TierName) -> str:
+    base = get_model_spec(tier).model_id
+    if base != MODEL_SPECS[tier].model_id:
+        return base
+    return getattr(settings, f"model_{tier}", base)
 
 
 def _extract_error_code(exc: Exception) -> int | None:
@@ -193,7 +222,8 @@ class LLMClient:
         signals: list[str] | None = None,
     ) -> LLMResult:
         """Execute inference via Gemini API or fall back to deterministic simulation."""
-        spec = get_model_spec(tier)
+        spec_model_id = _active_model_id(tier)
+        retry_model_id = _active_model_id("fast")
 
         if not force_simulation and settings.gemini_configured and genai is not None:
             if self._client is None:
@@ -204,7 +234,8 @@ class LLMClient:
 
         if not force_simulation and self._client is not None and settings.gemini_configured:
             method = settings.confidence_method
-            try:
+
+            def _run_model(target_model_id: str) -> LLMResult:
                 if (
                     response_schema is None
                     and method == "self_consistency"
@@ -215,9 +246,8 @@ class LLMClient:
                         prompt=prompt,
                         tier=tier,
                         system_instruction=system_instruction,
-                        model_id=spec.model_id,
+                        model_id=target_model_id,
                     )
-
                 effective_instruction = system_instruction
                 if response_schema is not None:
                     schema_hint = (
@@ -234,7 +264,6 @@ class LLMClient:
                     effective_instruction = (
                         f"{system_instruction.strip()}\n{rating_hint}".strip()
                     )
-
                 full_prompt = (
                     f"{effective_instruction.strip()}\n\n{prompt}".strip()
                     if effective_instruction
@@ -244,119 +273,101 @@ class LLMClient:
                     prompt=prompt,
                     full_prompt=full_prompt,
                     tier=tier,
-                    model_id=spec.model_id,
+                    model_id=target_model_id,
                     method=method,
                     response_schema=response_schema,
                     original_query=original_query,
                     signals=signals,
                 )
-            except Exception as exc:
-                code = _extract_error_code(exc)
-                logger.warning(
-                    "Gemini call failed model=%s status_code=%s error=%s",
-                    spec.model_id,
-                    code,
-                    str(exc)[:300],
-                )
-                first_exc = exc
-                if (
+
+            first_exc: Exception | None = None
+            should_retry = False
+            if _is_model_unavailable(spec_model_id):
+                first_exc = RuntimeError(f"404 cached skip for {spec_model_id}")
+                should_retry = (
                     tier in {"moderate", "complex", "verifier"}
-                    and spec.model_id != _RETRY_FALLBACK_MODEL
-                    and _is_retryable_status(exc)
-                ):
-                    try:
-                        if (
-                            response_schema is None
-                            and method == "self_consistency"
-                            and hallucination_check
-                            and tier == "moderate"
-                        ):
-                            return self._generate_self_consistent(
-                                prompt=prompt,
-                                tier=tier,
-                                system_instruction=system_instruction,
-                                model_id=_RETRY_FALLBACK_MODEL,
-                            )
-                        effective_instruction = system_instruction
-                        if response_schema is not None:
-                            schema_hint = (
-                                "Return ONLY valid JSON conforming strictly to this JSON Schema:\n"
-                                f"{json.dumps(response_schema)}"
-                            )
-                            effective_instruction = (
-                                f"{system_instruction.strip()}\n{schema_hint}".strip()
-                            )
-                        elif method == "self_rating":
-                            rating_hint = (
-                                "End your reply with a final line exactly: CONFIDENCE: <0.00-1.00>"
-                            )
-                            effective_instruction = (
-                                f"{system_instruction.strip()}\n{rating_hint}".strip()
-                            )
-                        full_prompt = (
-                            f"{effective_instruction.strip()}\n\n{prompt}".strip()
-                            if effective_instruction
-                            else prompt
+                    and retry_model_id != spec_model_id
+                    and not _is_model_unavailable(retry_model_id)
+                )
+            else:
+                try:
+                    return _run_model(spec_model_id)
+                except Exception as exc:
+                    first_exc = exc
+                    code = _extract_error_code(exc)
+                    if code == 404:
+                        _mark_model_404(spec_model_id, exc)
+                    else:
+                        logger.warning(
+                            "Gemini call failed model=%s status_code=%s error=%s",
+                            spec_model_id,
+                            code,
+                            str(exc)[:300],
                         )
-                        return self._call_live_single(
-                            prompt=prompt,
-                            full_prompt=full_prompt,
-                            tier=tier,
-                            model_id=_RETRY_FALLBACK_MODEL,
-                            method=method,
-                            response_schema=response_schema,
-                            original_query=original_query,
-                            signals=signals,
-                        )
-                    except Exception as retry_exc:
+                    should_retry = (
+                        tier in {"moderate", "complex", "verifier"}
+                        and retry_model_id != spec_model_id
+                        and _is_retryable_status(exc)
+                        and not _is_model_unavailable(retry_model_id)
+                    )
+
+            if should_retry:
+                try:
+                    return _run_model(retry_model_id)
+                except Exception as retry_exc:
+                    retry_code = _extract_error_code(retry_exc)
+                    if retry_code == 404:
+                        _mark_model_404(retry_model_id, retry_exc)
+                    else:
                         logger.warning(
                             "Gemini retry failed model=%s status_code=%s error=%s",
-                            _RETRY_FALLBACK_MODEL,
-                            _extract_error_code(retry_exc),
+                            retry_model_id,
+                            retry_code,
                             str(retry_exc)[:300],
                         )
 
-                _record_live_failure(first_exc)
-                from providers.registry import provider_registry
+            assert first_exc is not None
+            _record_live_failure(first_exc)
+            from providers.registry import provider_registry
 
-                raw_res, failover_from = provider_registry.generate_with_failover(
-                    tier=tier,
-                    prompt=prompt,
-                    system=system_instruction,
-                    force_simulation=False,
+            raw_res, failover_from = provider_registry.generate_with_failover(
+                tier=tier,
+                prompt=prompt,
+                system=system_instruction,
+                force_simulation=False,
+            )
+            if raw_res.execution_mode == "live":
+                return LLMResult(
+                    text=raw_res.text,
+                    confidence=self._estimate_confidence(
+                        prompt,
+                        raw_res.text,
+                        tier,
+                        original_query=original_query,
+                        signals=signals,
+                    ),
+                    prompt_tokens=raw_res.prompt_tokens,
+                    completion_tokens=raw_res.completion_tokens,
+                    latency_ms=raw_res.latency_ms,
+                    cost_usd=calculate_cost_usd(
+                        tier, raw_res.prompt_tokens, raw_res.completion_tokens
+                    ),
+                    model_id=raw_res.model_id,
+                    execution_mode="live",
+                    fallback_reason=None,
+                    confidence_method="heuristic",
+                    failover_from=failover_from or spec_model_id,
                 )
-                if raw_res.execution_mode == "live":
-                    return LLMResult(
-                        text=raw_res.text,
-                        confidence=self._estimate_confidence(
-                            prompt,
-                            raw_res.text,
-                            tier,
-                            original_query=original_query,
-                            signals=signals,
-                        ),
-                        prompt_tokens=raw_res.prompt_tokens,
-                        completion_tokens=raw_res.completion_tokens,
-                        latency_ms=raw_res.latency_ms,
-                        cost_usd=calculate_cost_usd(
-                            tier, raw_res.prompt_tokens, raw_res.completion_tokens
-                        ),
-                        model_id=raw_res.model_id,
-                        execution_mode="live",
-                        fallback_reason=None,
-                        confidence_method="heuristic",
-                        failover_from=failover_from or spec.model_id,
-                    )
-                return self._simulate(
-                    prompt=prompt,
-                    tier=tier,
-                    fallback_reason=_format_fallback_reason(first_exc, spec.model_id),
-                    simulate_delay=simulate_delay,
-                    hallucination_check=hallucination_check,
-                    response_schema=response_schema,
-                    original_query=original_query,
-                    signals=signals,
-                )
+            return self._simulate(
+                prompt=prompt,
+                tier=tier,
+                fallback_reason=_format_fallback_reason(first_exc, spec_model_id),
+                simulate_delay=simulate_delay,
+                hallucination_check=hallucination_check,
+                response_schema=response_schema,
+                original_query=original_query,
+                signals=signals,
+            )
 
         reason = (
             "Forced simulation requested"
@@ -476,6 +487,7 @@ class LLMClient:
                 text = (getattr(resp, "text", None) or "").strip()
                 if not text:
                     raise ValueError("Empty probe response")
+                _MODEL_404_UNTIL.pop(m_id, None)
                 results[m_id] = "ok"
             except Exception as exc:
                 code = _extract_error_code(exc)

@@ -15,11 +15,12 @@ TierName = Literal["fast", "moderate", "complex", "verifier"]
 
 PRICING_JSON_PATH = BASE_DIR / "data" / "pricing.json"
 
+# approximate - verify on the Gemini pricing page
 _TIER_DEFAULTS: dict[TierName, tuple[str, float, float, float]] = {
-    "fast": ("Gemini 2.5 Flash-Lite", 0.000075, 0.000300, 115.0),
-    "moderate": ("Gemini 2.5 Flash", 0.000150, 0.000600, 560.0),
-    "complex": ("Gemini 2.5 Flash", 0.000150, 0.000600, 560.0),
-    "verifier": ("Gemini 2.5 Flash (Verifier)", 0.000150, 0.000600, 550.0),
+    "fast": ("Gemini 3.5 Flash-Lite", 0.000075, 0.000300, 115.0),
+    "moderate": ("Gemini 3.5 Flash", 0.000150, 0.000600, 560.0),
+    "complex": ("Gemini 3.5 Flash", 0.000150, 0.000600, 560.0),
+    "verifier": ("Gemini 3.5 Flash (Verifier)", 0.000150, 0.000600, 550.0),
 }
 
 
@@ -75,7 +76,7 @@ def build_model_specs(
             output_cost_per_1k=row["output_cost_per_1k"] if row else def_out,
             target_latency_ms=(
                 550.0
-                if tier == "verifier" and model_id == "gemini-2.5-flash"
+                if tier == "verifier" and "flash" in model_id and "lite" not in model_id
                 else (row["target_latency_ms"] if row else def_lat)
             ),
         )
