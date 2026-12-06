@@ -1693,7 +1693,7 @@ function NeuroRouteDashboard() {
               SNH&apos;26 · AI Track · SNH-AI-02
             </span>
             <span>·</span>
-            <span className="font-mono text-zinc-400">TEAM_NAME</span>
+            <span className="font-mono text-zinc-400">NeuroRoute</span>
           </div>
           <div className="flex flex-wrap items-center gap-3 font-mono text-[11px]">
             <a
