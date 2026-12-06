@@ -99,6 +99,7 @@ app.add_middleware(
 )
 
 
+@app.get("/health", response_model=HealthResponse, tags=["system"])
 @app.get("/api/health", response_model=HealthResponse, tags=["system"])
 def health_check(probe: bool = False) -> HealthResponse:
     """Return service health, live/degraded/simulated mode, DB readiness, and RAG doc count."""
