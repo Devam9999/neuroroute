@@ -1,5 +1,5 @@
 import { L, USD_TO_INR, type LabelMode } from "@/content/explain";
-import type { RoutePath } from "@/types/neuroroute";
+import type { AnswerCompleteness, RoutePath } from "@/types/neuroroute";
 
 export { USD_TO_INR };
 
@@ -34,12 +34,17 @@ export function fmtPct(x: number): string {
   return `${Math.round(x)}%`;
 }
 
-export function fmtConfidence(c: number, mode: LabelMode): string {
+export function fmtConfidence(
+  c: number,
+  mode: LabelMode,
+  completeness?: AnswerCompleteness
+): string {
   const capped = Math.min(0.95, c);
   if (mode === "engineer") {
     return `conf ${capped.toFixed(2)}`;
   }
   const pct = Math.min(95, Math.round(capped * 100));
+  if (completeness === "partial") return `Partly answered (${pct}%)`;
   if (capped >= 0.9) return `Very sure (${pct}%)`;
   if (capped >= 0.75) return `Sure (${pct}%)`;
   if (capped >= 0.5) return `Unsure (${pct}%)`;

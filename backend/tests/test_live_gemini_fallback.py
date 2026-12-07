@@ -46,10 +46,11 @@ def test_429_retries_once_on_model_fast_and_stays_live(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     calls: list[str] = []
+    monkeypatch.setattr(llm_client_mod.time, "sleep", lambda _s: None)
 
     def fake_generate_content(*, model: str, contents: str, config=None):
         calls.append(model)
-        if len(calls) == 1:
+        if len(calls) <= 2:
             raise _FakeApiError("429 quota exceeded", code=429)
         return _fake_response("Live fallback reply from model_fast.")
 
@@ -78,7 +79,7 @@ def test_429_retries_once_on_model_fast_and_stays_live(
 
     assert res.execution_mode == "live"
     assert res.model_id == "gemini-3.5-flash-lite"
-    assert calls == ["gemini-3.5-flash", "gemini-3.5-flash-lite"]
+    assert calls == ["gemini-3.5-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite"]
 
 
 def test_404_on_complex_retries_on_model_fast_and_skips_on_second_call(
@@ -323,3 +324,132 @@ def test_verifier_json_parsing_variants() -> None:
 
     v3, s3, r3 = parse("not valid json at all!!!")
     assert v3 == "pass" and s3 <= 0.95 and r3 == "Checker reply could not be parsed"
+
+
+def test_complex_503_fallback_with_live_verifier_is_mixed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FORCE_SIMULATION", "1")
+    monkeypatch.setattr(llm_client_mod.time, "sleep", lambda _s: None)
+    test_db = tmp_path / "test_mixed_provenance.db"
+    monkeypatch.setattr(database, "settings", replace(settings, db_path=test_db))
+    database.init_db()
+
+    def fake_generate_content(*, model: str, contents: str, config=None):
+        if "strict verification auditor" in str(contents).lower():
+            return _fake_response('{"verdict":"pass","reason":"Answer matches the question."}')
+        raise _FakeApiError("503 UNAVAILABLE", code=503)
+
+    fake_client = SimpleNamespace(
+        models=SimpleNamespace(generate_content=fake_generate_content)
+    )
+    monkeypatch.setattr(llm_client_mod.llm_client, "_client", fake_client)
+    monkeypatch.setattr(
+        llm_client_mod,
+        "settings",
+        replace(settings, gemini_api_key="test-key", force_simulation=False),
+    )
+
+    with TestClient(app) as client:
+        client.post("/api/policy/reset", headers=HEADERS)
+        resp = client.post(
+            "/api/infer",
+            json={
+                "query": "Calculate 15% of 2400 and verify the financial compliance impact.",
+                "budget_preference": 0.5,
+            },
+            headers={"X-Forwarded-For": "10.60.0.11"},
+        )
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["execution_mode"] == "mixed"
+    assert data["answer_source"] == "built_in_engine"
+    assert data["verifier_mode"] == "live"
+    assert "Careful analysis" in data["fallback_steps"]
+
+
+def test_complex_429_succeeds_on_same_model_retry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[str] = []
+    monkeypatch.setattr(llm_client_mod.time, "sleep", lambda _s: None)
+
+    def fake_generate_content(*, model: str, contents: str, config=None):
+        calls.append(model)
+        if len(calls) == 1:
+            raise _FakeApiError("429 quota exceeded", code=429)
+        return _fake_response("Careful analysis succeeded on retry.")
+
+    fake_client = SimpleNamespace(
+        models=SimpleNamespace(generate_content=fake_generate_content)
+    )
+    monkeypatch.setattr(llm_client_mod.llm_client, "_client", fake_client)
+    monkeypatch.setattr(
+        llm_client_mod,
+        "settings",
+        replace(
+            settings,
+            gemini_api_key="test-key",
+            force_simulation=False,
+            confidence_method="heuristic",
+        ),
+    )
+
+    res = llm_client_mod.llm_client.generate(
+        prompt="Analyze compliance impact.",
+        tier="complex",
+        force_simulation=False,
+        simulate_delay=False,
+    )
+    assert res.execution_mode == "live"
+    assert res.model_id == "gemini-3.5-flash"
+    assert calls == ["gemini-3.5-flash", "gemini-3.5-flash"]
+
+
+def test_partial_answer_caps_confidence_and_marks_partial(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FORCE_SIMULATION", "1")
+    test_db = tmp_path / "test_partial_conf.db"
+    monkeypatch.setattr(database, "settings", replace(settings, db_path=test_db))
+    database.init_db()
+
+    def fake_generate_content(*, model: str, contents: str, config=None):
+        if "strict verification auditor" in str(contents).lower():
+            return _fake_response('{"verdict":"pass","score":0.92,"reason":"Consistent answer."}')
+        return _fake_response("Standard refunds apply within 30 days; 40 days is not covered by the policy.")
+
+    fake_client = SimpleNamespace(
+        models=SimpleNamespace(generate_content=fake_generate_content)
+    )
+    monkeypatch.setattr(llm_client_mod.llm_client, "_client", fake_client)
+    monkeypatch.setattr(
+        llm_client_mod,
+        "settings",
+        replace(settings, gemini_api_key="test-key", force_simulation=False),
+    )
+
+    with TestClient(app) as client:
+        client.post("/api/policy/reset", headers=HEADERS)
+        resp = client.post(
+            "/api/infer",
+            json={"query": "What is the capital of France?", "budget_preference": 0.5},
+            headers={"X-Forwarded-For": "10.60.0.12"},
+        )
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["confidence"] <= 0.70
+    assert data["answer_completeness"] == "partial"
+
+
+def test_verifier_reason_containing_tool_context_is_sanitized() -> None:
+    parse = llm_client_mod.LLMClient._parse_verifier_json
+    verdict, _score, reason = parse(
+        '{"verdict":"pass","reason":"accurately reflects the lack of tool context"}'
+    )
+    assert verdict == "pass"
+    assert "tool" not in reason.lower()
+    assert "context" not in reason.lower()
+    assert reason == "The answer is consistent with the question and sources."

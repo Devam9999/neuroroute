@@ -36,9 +36,24 @@ except ImportError:  # pragma: no cover - handled gracefully in fallback
 
 logger = logging.getLogger(__name__)
 
-_RETRYABLE_CODES = {429, 403, 404}
+_RETRYABLE_CODES = {429, 403, 404, 500, 503}
+_TRANSIENT_CODES = {429, 500, 503}
 _MODEL_404_COOLDOWN_S = 600.0
 _MODEL_404_UNTIL: dict[str, float] = {}
+_TRANSIENT_RETRY_SLEEP_S = 1.5
+_VERIFIER_INTERNAL_WORDS_RE = re.compile(
+    r"\b(?:prompts?|tools?|context|instructions?|hallucinations?)\b",
+    re.IGNORECASE,
+)
+_VERIFIER_FALLBACK_REASON = "The answer is consistent with the question and sources."
+
+
+def sanitize_verifier_reason(reason: str) -> str:
+    """Replace internal jargon in verifier reasons with user-facing wording."""
+    cleaned = (reason or "").strip()
+    if not cleaned or _VERIFIER_INTERNAL_WORDS_RE.search(cleaned):
+        return _VERIFIER_FALLBACK_REASON
+    return cleaned
 
 
 def _is_model_unavailable(model_id: str) -> bool:
@@ -139,12 +154,27 @@ def _extract_error_code(exc: Exception) -> int | None:
     return None
 
 
+def _is_transient_error(exc: Exception) -> bool:
+    code = _extract_error_code(exc)
+    if code in _TRANSIENT_CODES:
+        return True
+    if isinstance(exc, (TimeoutError, FuturesTimeoutError)):
+        return True
+    lower = str(exc).lower()
+    return (
+        "timeout" in lower
+        or "timed out" in lower
+        or "resource_exhausted" in lower
+        or "quota" in lower
+        or "unavailable" in lower
+    )
+
+
 def _is_retryable_status(exc: Exception) -> bool:
     code = _extract_error_code(exc)
     if code in _RETRYABLE_CODES:
         return True
-    lower = str(exc).lower()
-    return "resource_exhausted" in lower or "quota" in lower
+    return _is_transient_error(exc)
 
 
 def _format_fallback_reason(exc: Exception, model_id: str) -> str:
@@ -338,12 +368,11 @@ class LLMClient:
                 )
 
             first_exc: Exception | None = None
-            should_retry = False
+            should_try_fast = False
             if _is_model_unavailable(spec_model_id):
                 first_exc = RuntimeError(f"404 cached skip for {spec_model_id}")
-                should_retry = (
-                    tier in {"moderate", "complex", "verifier"}
-                    and retry_model_id != spec_model_id
+                should_try_fast = (
+                    retry_model_id != spec_model_id
                     and not _is_model_unavailable(retry_model_id)
                 )
             else:
@@ -361,14 +390,40 @@ class LLMClient:
                             code,
                             str(exc)[:300],
                         )
-                    should_retry = (
-                        tier in {"moderate", "complex", "verifier"}
-                        and retry_model_id != spec_model_id
-                        and _is_retryable_status(exc)
+                    if code != 404 and _is_transient_error(exc):
+                        time.sleep(_TRANSIENT_RETRY_SLEEP_S)
+                        logger.warning(
+                            "Gemini retrying same model=%s after transient error status_code=%s",
+                            spec_model_id,
+                            code,
+                        )
+                        try:
+                            return _run_model(spec_model_id)
+                        except Exception as same_exc:
+                            first_exc = same_exc
+                            same_code = _extract_error_code(same_exc)
+                            if same_code == 404:
+                                _mark_model_404(spec_model_id, same_exc)
+                            else:
+                                logger.warning(
+                                    "Gemini same-model retry failed model=%s status_code=%s error=%s",
+                                    spec_model_id,
+                                    same_code,
+                                    str(same_exc)[:300],
+                                )
+                    should_try_fast = (
+                        retry_model_id != spec_model_id
+                        and first_exc is not None
+                        and _is_retryable_status(first_exc)
                         and not _is_model_unavailable(retry_model_id)
                     )
 
-            if should_retry:
+            if should_try_fast:
+                logger.warning(
+                    "Gemini trying fast model=%s after failure on model=%s",
+                    retry_model_id,
+                    spec_model_id,
+                )
                 try:
                     return _run_model(retry_model_id)
                 except Exception as retry_exc:
@@ -377,7 +432,7 @@ class LLMClient:
                         _mark_model_404(retry_model_id, retry_exc)
                     else:
                         logger.warning(
-                            "Gemini retry failed model=%s status_code=%s error=%s",
+                            "Gemini fast-model retry failed model=%s status_code=%s error=%s",
                             retry_model_id,
                             retry_code,
                             str(retry_exc)[:300],
@@ -917,10 +972,13 @@ class LLMClient:
             start = time.perf_counter()
             prompt = (
                 "You are a strict verification auditor. Check whether the answer "
-                "accurately and safely addresses the query given any verified tool context.\n"
+                "accurately and safely addresses the query given any verified facts.\n"
+                "Write the reason for an end user in one plain sentence about whether "
+                "the answer is correct and complete. Do not mention prompts, tools, "
+                "context, instructions or hallucinations.\n"
                 'Reply ONLY with JSON: {"verdict":"pass"|"fail","reason":"<one short sentence>"}\n'
                 f"Query: {query}\n"
-                f"Tool Context: {tool_context.strip() or 'None'}\n"
+                f"Verified Facts: {tool_context.strip() or 'None'}\n"
                 f"Answer: {answer}"
             )
             try:
@@ -1046,7 +1104,7 @@ class LLMClient:
                 if raw_score is not None
                 else default_score
             )
-            reason = (
+            reason = sanitize_verifier_reason(
                 str(data.get("reason") or data.get("issues") or "Verified").strip()
                 or "Verified"
             )

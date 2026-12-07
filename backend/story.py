@@ -119,12 +119,13 @@ def build_story(
             lines.append(f"Calculator computed {tool.expression} = {res_str} exactly.")
 
     # h) Verification
-    ran_verifier = any(s.node_type == "verifier" for s in resp.steps)
-    if resp.verified is True:
-        lines.append("A second AI reviewed the answer and found no problems.")
-    elif ran_verifier and resp.execution_mode == "live":
-        lines.append("A second AI reviewed the answer and flagged issues.")
-    elif resp.route == "high_risk" and resp.execution_mode == "simulated":
+    verifier_mode = getattr(resp, "verifier_mode", "not_run")
+    if verifier_mode == "live":
+        if resp.verified is True:
+            lines.append("A second AI reviewed the answer and found no problems.")
+        else:
+            lines.append("A second AI reviewed the answer and flagged issues.")
+    elif verifier_mode == "skipped_offline":
         lines.append(
             "The extra review step only runs with the live AI, so this answer was not independently checked."
         )

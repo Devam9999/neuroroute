@@ -141,6 +141,27 @@ def _budget_bucket(budget_preference: float) -> str:
     return "mid"
 
 
+_PARTIAL_ANSWER_PHRASES = (
+    "do not cover this case",
+    "not covered",
+    "doesn't cover",
+    "does not cover",
+    "please confirm with",
+)
+
+
+def _is_partial_answer(answer: str) -> bool:
+    lower = (answer or "").lower()
+    return any(phrase in lower for phrase in _PARTIAL_ANSWER_PHRASES)
+
+
+def _display_name_for_model(model_id: str, tier: str) -> str:
+    for spec in MODEL_SPECS.values():
+        if spec.model_id == model_id:
+            return spec.display_name
+    return get_model_spec(tier).display_name
+
+
 def _estimated_heavy_baseline(
     query: str, is_live: bool = False
 ) -> tuple[float, float, int | None]:
@@ -233,6 +254,11 @@ def _build_cached_response(
         tool_outputs=[ToolOutput(**t) for t in cached.get("tool_outputs", [])],
         verifier_verdict=cached.get("verifier_verdict"),
         verified=bool(cached.get("verified", False)),
+        verifier_mode=cached.get("verifier_mode", "not_run"),
+        answer_source=cached.get("answer_source", "built_in_engine"),
+        answer_model=cached.get("answer_model"),
+        fallback_steps=list(cached.get("fallback_steps", [])),
+        answer_completeness=cached.get("answer_completeness", "complete"),
         offline_source=cached.get("offline_source"),
         cache_hit=True,
         cache_type=cache_type,  # type: ignore[arg-type]
@@ -579,7 +605,21 @@ def iter_inference(
     confidence_method = "heuristic"
     execution_mode = "simulated"
     fallback_reason: str | None = None
+    had_live_step = False
+    had_fallback_step = False
+    fallback_steps: list[str] = []
+    answer_source: str = "built_in_engine"
+    answer_model: str | None = None
+    verifier_mode: str = "not_run"
     schema_error_hint: str = ""
+
+    def _record_step_fallback(step_label: str, reason: str | None) -> None:
+        nonlocal had_fallback_step, fallback_reason
+        had_fallback_step = True
+        if step_label not in fallback_steps:
+            fallback_steps.append(step_label)
+        if reason and not fallback_reason:
+            fallback_reason = reason
 
     for hop in range(3):
         validation_failed = False
@@ -598,8 +638,14 @@ def iter_inference(
                 signals=complexity.signals,
                 has_tool_result=any(t.success for t in tool_outputs),
             )
-            execution_mode = llm_res.execution_mode
-            fallback_reason = llm_res.fallback_reason
+            if llm_res.execution_mode == "live":
+                had_live_step = True
+                answer_source = "live_model"
+                answer_model = _display_name_for_model(llm_res.model_id, "fast")
+            else:
+                _record_step_fallback("Quick answer", llm_res.fallback_reason)
+                answer_source = "built_in_engine"
+                answer_model = None
             total_prompt_tokens += llm_res.prompt_tokens
             total_completion_tokens += llm_res.completion_tokens
             total_cost_usd += llm_res.cost_usd
@@ -695,8 +741,14 @@ def iter_inference(
                 signals=complexity.signals,
                 has_tool_result=any(t.success for t in tool_outputs),
             )
-            execution_mode = llm_res.execution_mode
-            fallback_reason = llm_res.fallback_reason
+            if llm_res.execution_mode == "live":
+                had_live_step = True
+                answer_source = "live_model"
+                answer_model = _display_name_for_model(llm_res.model_id, "moderate")
+            else:
+                _record_step_fallback("Look it up", llm_res.fallback_reason)
+                answer_source = "built_in_engine"
+                answer_model = None
             total_prompt_tokens += llm_res.prompt_tokens
             total_completion_tokens += llm_res.completion_tokens
             total_cost_usd += llm_res.cost_usd
@@ -785,8 +837,14 @@ def iter_inference(
                 simulate_delay=simulate_delay,
                 response_schema=request.response_schema,
             )
-            execution_mode = llm_res.execution_mode
-            fallback_reason = llm_res.fallback_reason
+            if llm_res.execution_mode == "live":
+                had_live_step = True
+                answer_source = "live_model"
+                answer_model = _display_name_for_model(llm_res.model_id, "complex")
+            else:
+                _record_step_fallback("Careful analysis", llm_res.fallback_reason)
+                answer_source = "built_in_engine"
+                answer_model = None
             total_prompt_tokens += llm_res.prompt_tokens
             total_completion_tokens += llm_res.completion_tokens
             total_cost_usd += llm_res.cost_usd
@@ -883,6 +941,14 @@ def iter_inference(
                     force_simulation=request.force_simulation,
                     simulate_delay=simulate_delay,
                 )
+                if retry_res.execution_mode == "live":
+                    had_live_step = True
+                    answer_source = "live_model"
+                    answer_model = _display_name_for_model(retry_res.model_id, "complex")
+                else:
+                    _record_step_fallback("Careful analysis", retry_res.fallback_reason)
+                    answer_source = "built_in_engine"
+                    answer_model = None
                 total_prompt_tokens += retry_res.prompt_tokens
                 total_completion_tokens += retry_res.completion_tokens
                 total_cost_usd += retry_res.cost_usd
@@ -932,9 +998,13 @@ def iter_inference(
                 )
 
             if ver_res.execution_mode == "simulated":
+                _record_step_fallback("Second check", ver_res.fallback_reason)
+                verifier_mode = "skipped_offline"
                 verifier_verdict = "Simulated verifier: no real check was performed."
                 verified = False
             else:
+                had_live_step = True
+                verifier_mode = "live"
                 verifier_verdict = f"{ver_res.verdict.upper()}: {ver_res.issues}"
                 verified = (
                     ver_res.verdict == "pass"
@@ -1079,6 +1149,17 @@ def iter_inference(
         yield from flush_steps()
         break
 
+    if had_live_step and had_fallback_step:
+        execution_mode = "mixed"
+    elif had_live_step:
+        execution_mode = "live"
+    else:
+        execution_mode = "simulated"
+
+    answer_completeness = "partial" if _is_partial_answer(answer) else "complete"
+    if answer_completeness == "partial":
+        confidence = min(confidence, 0.70)
+
     yield from flush_steps()
 
     # 6. Baseline Comparison vs Fixed Heavy Pipeline (for this exact query)
@@ -1127,6 +1208,11 @@ def iter_inference(
         tool_outputs=tool_outputs,
         verifier_verdict=verifier_verdict,
         verified=verified,
+        verifier_mode=verifier_mode,  # type: ignore[arg-type]
+        answer_source=answer_source,  # type: ignore[arg-type]
+        answer_model=answer_model,
+        fallback_steps=fallback_steps,
+        answer_completeness=answer_completeness,  # type: ignore[arg-type]
         offline_source=offline_source,
         cache_hit=False,
         policy_category=policy_category,
@@ -1154,7 +1240,7 @@ def iter_inference(
     should_cache = (
         effective_use_cache
         and not history_turns
-        and not (execution_mode == "simulated" and not request.force_simulation)
+        and not (execution_mode in {"simulated", "mixed"} and not request.force_simulation)
     )
     if should_cache:
         if query_embedding is None:

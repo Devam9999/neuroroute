@@ -10,7 +10,10 @@ from pydantic import BaseModel, Field
 
 RoutePath = Literal["fast", "moderate", "high_risk"]
 ComplexityLabel = Literal["low", "medium", "high"]
-ExecutionMode = Literal["live", "simulated"]
+ExecutionMode = Literal["live", "simulated", "mixed"]
+AnswerSource = Literal["live_model", "built_in_engine"]
+VerifierMode = Literal["live", "not_run", "skipped_offline"]
+AnswerCompleteness = Literal["complete", "partial"]
 HealthMode = Literal["live", "degraded", "simulated"]
 
 
@@ -107,6 +110,11 @@ class InferResponse(BaseModel):
     tool_outputs: list[ToolOutput] = Field(default_factory=list)
     verifier_verdict: str | None = None
     verified: bool = False
+    verifier_mode: VerifierMode = "not_run"
+    answer_source: AnswerSource = "built_in_engine"
+    answer_model: str | None = None
+    fallback_steps: list[str] = Field(default_factory=list)
+    answer_completeness: AnswerCompleteness = "complete"
     offline_source: str | None = None
     story: list[str] = Field(default_factory=list)
     cache_hit: bool = False

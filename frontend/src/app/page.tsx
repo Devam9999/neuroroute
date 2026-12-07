@@ -1261,7 +1261,7 @@ function NeuroRouteDashboard() {
               })()}
             </div>
 
-            {result.execution_mode === "simulated" && (
+            {result.execution_mode === "simulated" && health?.mode !== "live" && (
               <div
                 title={result.fallback_reason || undefined}
                 className="mb-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-200"
@@ -1279,6 +1279,31 @@ function NeuroRouteDashboard() {
                 )}
               </div>
             )}
+
+            {result.execution_mode === "mixed" &&
+              result.answer_source === "built_in_engine" && (
+                <div
+                  title={result.fallback_reason || undefined}
+                  className="mb-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-200"
+                >
+                  {isSimple ? (
+                    <div>
+                      The AI was busy for one step, so the built-in engine wrote this answer.
+                      {result.verifier_mode === "live"
+                        ? " It was still checked by a second AI."
+                        : ""}
+                    </div>
+                  ) : (
+                    <div className="font-mono text-[11px] text-amber-300">
+                      mixed: fallback on{" "}
+                      {(result.fallback_steps && result.fallback_steps.length > 0
+                        ? result.fallback_steps
+                        : ["unknown step"]
+                      ).join(", ")}
+                    </div>
+                  )}
+                </div>
+              )}
 
             {(() => {
               const hasStrongDocs = result.rag_sources.some((s) => s.score >= 0.25);
@@ -1430,7 +1455,7 @@ function NeuroRouteDashboard() {
                           : fmtTime(result.total_latency_ms, "simple")}
                       </span>
                       <span className="rounded-md border border-zinc-800 bg-[#111113] px-2 py-0.5 text-zinc-300">
-                        {fmtConfidence(result.confidence, "simple")}
+                        {fmtConfidence(result.confidence, "simple", result.answer_completeness)}
                       </span>
                       <span
                         title={basisTitle}
@@ -1711,7 +1736,13 @@ function NeuroRouteDashboard() {
 
                 {(result.verifier_verdict ||
                   result.steps.some((s) => s.node_type === "verifier")) && (() => {
-                  if (result.execution_mode === "simulated") {
+                  const verifierMode =
+                    result.verifier_mode ??
+                    (result.execution_mode === "simulated" ? "skipped_offline" : "live");
+                  if (verifierMode === "not_run") {
+                    return null;
+                  }
+                  if (verifierMode === "skipped_offline") {
                     return (
                       <div className="rounded border border-zinc-800 bg-[#111113] px-2.5 py-2 text-[11px] text-zinc-400">
                         Verification runs only with the live AI.

@@ -1,6 +1,9 @@
 export type RoutePath = "fast" | "moderate" | "high_risk";
 export type ComplexityLabel = "low" | "medium" | "high";
-export type ExecutionMode = "live" | "simulated";
+export type ExecutionMode = "live" | "simulated" | "mixed";
+export type AnswerSource = "live_model" | "built_in_engine";
+export type VerifierMode = "live" | "not_run" | "skipped_offline";
+export type AnswerCompleteness = "complete" | "partial";
 
 export interface ChatMessage {
   role: string;
@@ -95,6 +98,11 @@ export interface InferResponse {
   tool_outputs: ToolOutput[];
   verifier_verdict: string | null;
   verified?: boolean;
+  verifier_mode?: VerifierMode;
+  answer_source?: AnswerSource;
+  answer_model?: string | null;
+  fallback_steps?: string[];
+  answer_completeness?: AnswerCompleteness;
   offline_source?: string | null;
   story?: string[];
   cache_hit?: boolean;

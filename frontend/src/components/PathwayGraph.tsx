@@ -121,6 +121,62 @@ function getInspectorSummary(
   return "";
 }
 
+function getSimpleStepRowContent(
+  step: StepTrace,
+  activeStage: StageNode,
+  result: InferResponse
+): { label: string; text: string } {
+  const routeNames: Record<string, string> = {
+    fast: "Quick answer",
+    moderate: "Look it up",
+    high_risk: "Careful analysis",
+  };
+
+  if (step.node_type === "escalation") {
+    const arrowMatch = step.detail.match(/\b(fast|moderate|high_risk)\s*->\s*(fast|moderate|high_risk)\b/i);
+    const fromRoute = arrowMatch ? routeNames[arrowMatch[1].toLowerCase()] || arrowMatch[1] : "Earlier step";
+    const toRoute = arrowMatch ? routeNames[arrowMatch[2].toLowerCase()] || arrowMatch[2] : "stronger model";
+    const confMatch = step.detail.match(/([0-9.]+)\s*<\s*threshold\s*([0-9.]+)/i);
+    if (confMatch) {
+      const pct = Math.round(parseFloat(confMatch[1]) * 100);
+      const thr = Math.round(parseFloat(confMatch[2]) * 100);
+      return {
+        label: "Passed up",
+        text: `${fromRoute} was ${pct}% sure (needs ${thr}%), so it went to ${toRoute}`,
+      };
+    }
+    return {
+      label: "Passed up",
+      text: `${fromRoute} passed this up to ${toRoute} for extra care`,
+    };
+  }
+
+  if (step.node_type === "verifier") {
+    const verifierMode =
+      result.verifier_mode ??
+      (result.execution_mode === "simulated" ? "skipped_offline" : "live");
+    if (verifierMode === "skipped_offline" || /skipped/i.test(step.detail)) {
+      return {
+        label: "Second check",
+        text: "Verification runs only with the live AI.",
+      };
+    }
+    const cleanVerdict = (result.verifier_verdict || step.detail)
+      .replace(/^(?:PASS|FAIL)\s*:\s*/i, "")
+      .replace(/\s*\(score=[^)]+\)\s*$/i, "")
+      .trim();
+    return {
+      label: "Second check",
+      text: cleanVerdict || "The answer is consistent with the question and sources.",
+    };
+  }
+
+  return {
+    label: getStageLabel(activeStage.id, "simple", activeStage.label),
+    text: getInspectorSummary(activeStage.id, result, "simple"),
+  };
+}
+
 function getPlainStepDetail(detail: string, stageId: string, fallback: string): string {
   if (/gemini|high_risk|rag_|ast|_[a-z]|[A-Z]+_[A-Z]+|\$0\.| ms\b|\btok\b/i.test(detail)) {
     return getSimpleStageSubtitle(stageId, fallback);
@@ -731,7 +787,22 @@ export function PathwayGraph({
             <p className="text-xs text-zinc-300">
               {getInspectorSummary(activeStage.id, result, viewMode)}
             </p>
-            {matchedSteps.map((step) => (
+            {(() => {
+              const seenTexts = new Set<string>();
+              return matchedSteps.map((step) => {
+                const simpleContent = isSimple
+                  ? getSimpleStepRowContent(step, activeStage, result)
+                  : null;
+                const rowLabel = simpleContent ? simpleContent.label : step.name;
+                const rowText = simpleContent ? simpleContent.text : step.detail;
+                if (isSimple) {
+                  if (seenTexts.has(rowText)) {
+                    return null;
+                  }
+                  seenTexts.add(rowText);
+                }
+                const hideMetrics = step.latency_ms === 0 && step.cost_usd === 0;
+                return (
               <div
                 key={step.step_id}
                 className="flex flex-col gap-1.5 rounded-md border border-zinc-800/70 bg-[#111113] px-3 py-2 text-xs sm:flex-row sm:items-center sm:justify-between"
@@ -739,7 +810,7 @@ export function PathwayGraph({
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium text-zinc-100">
-                      {isSimple ? getStageLabel(activeStage.id, "simple", activeStage.label) : step.name}
+                      {rowLabel}
                     </span>
                     {!isSimple && (
                       <>
@@ -761,12 +832,10 @@ export function PathwayGraph({
                     )}
                   </div>
                   <p className="mt-0.5 truncate text-[11px] text-zinc-400">
-                    {isSimple
-                      ? getInspectorSummary(activeStage.id, result, "simple")
-                      : step.detail}
+                    {rowText}
                   </p>
                 </div>
-                {isSimple ? (
+                {!hideMetrics && (isSimple ? (
                   <div className="flex shrink-0 items-center gap-3 font-mono text-[11px] text-zinc-300 tabular-nums">
                     <span>
                       {step.node_type === "cache"
@@ -786,9 +855,11 @@ export function PathwayGraph({
                     <span className="text-zinc-400">·</span>
                     <span>${step.cost_usd.toFixed(6)}</span>
                   </div>
-                )}
+                ))}
               </div>
-            ))}
+                );
+              });
+            })()}
           </div>
         )}
       </div>
