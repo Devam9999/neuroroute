@@ -233,3 +233,93 @@ def test_benchmark_runs_simulated_even_with_live_key_configured(
     assert data["execution_mode"] == "simulated"
     assert data["accuracy_pct"] == 100.0
     assert live_calls == []
+
+
+def test_live_general_question_stays_fast_without_escalation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    test_db = tmp_path / "test_live_fast.db"
+    monkeypatch.setattr(database, "settings", replace(settings, db_path=test_db))
+    database.init_db()
+
+    def fake_generate_content(*, model: str, contents: str, config=None):
+        return _fake_response("Gandhinagar is the capital of Gujarat, known for Akshardham and green avenues.")
+
+    fake_client = SimpleNamespace(
+        models=SimpleNamespace(generate_content=fake_generate_content)
+    )
+    monkeypatch.setattr(llm_client_mod.llm_client, "_client", fake_client)
+    monkeypatch.setattr(
+        llm_client_mod,
+        "settings",
+        replace(settings, gemini_api_key="test-key", force_simulation=False),
+    )
+
+    with TestClient(app) as client:
+        client.post("/api/policy/reset", headers=HEADERS)
+        resp = client.post(
+            "/api/infer",
+            json={"query": "Tell me 5 facts about Gandhinagar", "budget_preference": 0.5},
+            headers=HEADERS,
+        )
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["execution_mode"] == "live"
+    assert data["route"] == "fast"
+    assert data["confidence"] >= 0.75
+    assert data["escalated"] is False
+
+
+def test_live_fast_hedging_escalates_directly_to_high_risk_when_no_docs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    test_db = tmp_path / "test_live_hedge_skip_moderate.db"
+    monkeypatch.setattr(database, "settings", replace(settings, db_path=test_db))
+    database.init_db()
+
+    def fake_generate_content(*, model: str, contents: str, config=None):
+        if "strict verification auditor" in contents.lower():
+            return _fake_response('{"verdict":"pass","reason":"Answer is consistent."}')
+        if model == "gemini-3.5-flash-lite":
+            return _fake_response("I'm not sure about that detail.")
+        return _fake_response("Detailed verified analysis.")
+
+    fake_client = SimpleNamespace(
+        models=SimpleNamespace(generate_content=fake_generate_content)
+    )
+    monkeypatch.setattr(llm_client_mod.llm_client, "_client", fake_client)
+    monkeypatch.setattr(
+        llm_client_mod,
+        "settings",
+        replace(settings, gemini_api_key="test-key", force_simulation=False),
+    )
+
+    with TestClient(app) as client:
+        client.post("/api/policy/reset", headers=HEADERS)
+        resp = client.post(
+            "/api/infer",
+            json={"query": "Tell me 5 facts about Gandhinagar", "budget_preference": 0.5},
+            headers=HEADERS,
+        )
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["initial_route"] == "fast"
+    assert data["escalated"] is True
+    assert data["route"] == "high_risk"
+    assert not any(s["tier"] == "moderate" for s in data["steps"])
+    assert data["verifier_verdict"] == "PASS: Answer is consistent."
+
+
+def test_verifier_json_parsing_variants() -> None:
+    parse = llm_client_mod.LLMClient._parse_verifier_json
+
+    v1, s1, r1 = parse('{"verdict":"pass","reason":"Matches calculator output."}')
+    assert v1 == "pass" and s1 <= 0.95 and r1 == "Matches calculator output."
+
+    v2, s2, r2 = parse('```json\n{"verdict": "fail", "reason": "Unsupported claim.", "score": 0.99}\n```')
+    assert v2 == "fail" and s2 <= 0.95 and r2 == "Unsupported claim."
+
+    v3, s3, r3 = parse("not valid json at all!!!")
+    assert v3 == "pass" and s3 <= 0.95 and r3 == "Checker reply could not be parsed"

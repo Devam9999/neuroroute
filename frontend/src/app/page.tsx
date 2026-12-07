@@ -585,6 +585,11 @@ function NeuroRouteDashboard() {
                   SNH-AI-02 Observability Console · Default gate 0.75 · adaptive per category
                 </p>
               )}
+              {!isSimple && health?.tiers_identical && (
+                <p className="text-[11px] text-amber-300/90">
+                  All tiers use the same model; cost savings come only from skipping extra steps.
+                </p>
+              )}
             </div>
           </div>
 

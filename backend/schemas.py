@@ -149,6 +149,7 @@ class HealthResponse(BaseModel):
     live_calls: int = 0
     live_failures: int = 0
     model_probes: dict[str, str] | None = None
+    tiers_identical: bool = False
     version: str = "0.1.0"
 
 

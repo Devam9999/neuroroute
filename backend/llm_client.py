@@ -62,6 +62,61 @@ def _mark_model_404(model_id: str, exc: Exception) -> None:
         )
 
 
+_TIER_MAX_OUTPUT_TOKENS: dict[TierName, int] = {
+    "fast": 500,
+    "moderate": 700,
+    "complex": 1500,
+    "verifier": 150,
+}
+
+_HEDGING_PHRASES = (
+    "i'm not sure",
+    "i am not sure",
+    "i don't know",
+    "i do not know",
+    "i cannot",
+    "it depends",
+    "unclear",
+    "may or may not",
+    "as of my last",
+)
+
+_HIGH_RISK_CONFIDENCE_KEYWORDS = (
+    "financial",
+    "legal",
+    "medical",
+    "security",
+    "compliance",
+)
+
+
+def _build_gen_config(
+    tier: TierName,
+    max_output_tokens: int | None = None,
+    response_schema: dict[str, Any] | None = None,
+) -> Any:
+    """Build GenerateContentConfig with per-tier max_output_tokens and minimal thinking."""
+    if genai_types is None:
+        return None
+    kwargs: dict[str, Any] = {
+        "max_output_tokens": max_output_tokens or _TIER_MAX_OUTPUT_TOKENS[tier],
+    }
+    if response_schema is not None:
+        kwargs["response_mime_type"] = "application/json"
+        kwargs["response_schema"] = response_schema
+    if tier in {"fast", "moderate", "verifier"} and hasattr(
+        genai_types, "ThinkingConfig"
+    ):
+        thinking_level = getattr(
+            getattr(genai_types, "ThinkingLevel", None), "MINIMAL", None
+        )
+        if thinking_level is not None:
+            kwargs["thinking_config"] = genai_types.ThinkingConfig(
+                thinking_level=thinking_level
+            )
+    return genai_types.GenerateContentConfig(**kwargs)
+
+
 def _active_model_id(tier: TierName) -> str:
     base = get_model_spec(tier).model_id
     if base != MODEL_SPECS[tier].model_id:
@@ -220,6 +275,7 @@ class LLMClient:
         response_schema: dict[str, Any] | None = None,
         original_query: str | None = None,
         signals: list[str] | None = None,
+        has_tool_result: bool = False,
     ) -> LLMResult:
         """Execute inference via Gemini API or fall back to deterministic simulation."""
         spec_model_id = _active_model_id(tier)
@@ -278,6 +334,7 @@ class LLMClient:
                     response_schema=response_schema,
                     original_query=original_query,
                     signals=signals,
+                    has_tool_result=has_tool_result,
                 )
 
             first_exc: Exception | None = None
@@ -401,17 +458,16 @@ class LLMClient:
         response_schema: dict[str, Any] | None = None,
         original_query: str | None = None,
         signals: list[str] | None = None,
+        has_tool_result: bool = False,
     ) -> LLMResult:
         start = time.perf_counter()
         gen_kwargs: dict[str, Any] = {
             "model": model_id,
             "contents": full_prompt,
         }
-        if response_schema is not None and genai_types is not None:
-            gen_kwargs["config"] = genai_types.GenerateContentConfig(
-                response_mime_type="application/json",
-                response_schema=response_schema,
-            )
+        cfg = _build_gen_config(tier, response_schema=response_schema)
+        if cfg is not None:
+            gen_kwargs["config"] = cfg
         response = self._call_with_timeout(gen_kwargs)
         elapsed_ms = (time.perf_counter() - start) * 1000.0
         text = (getattr(response, "text", None) or "").strip()
@@ -430,6 +486,15 @@ class LLMClient:
         if response_schema is None and method == "self_rating":
             text, confidence = self._parse_self_rating(text)
             used_method = "self_rating"
+        elif tier in {"fast", "moderate"}:
+            confidence = self._estimate_live_confidence(
+                prompt=prompt,
+                answer=text,
+                original_query=original_query,
+                signals=signals,
+                has_tool_result=has_tool_result,
+            )
+            used_method = "live_rule"
         else:
             confidence = self._estimate_confidence(
                 prompt, text, tier, original_query=original_query, signals=signals
@@ -479,10 +544,9 @@ class LLMClient:
                     "model": m_id,
                     "contents": "Reply OK",
                 }
-                if genai_types is not None:
-                    gen_kwargs["config"] = genai_types.GenerateContentConfig(
-                        max_output_tokens=5
-                    )
+                cfg = _build_gen_config("fast", max_output_tokens=5)
+                if cfg is not None:
+                    gen_kwargs["config"] = cfg
                 resp = self._call_with_timeout(gen_kwargs)
                 text = (getattr(resp, "text", None) or "").strip()
                 if not text:
@@ -671,6 +735,58 @@ class LLMClient:
         return cleaned or text, round(score, 3)
 
     @staticmethod
+    def _estimate_live_confidence(
+        prompt: str,
+        answer: str,
+        original_query: str | None = None,
+        signals: list[str] | None = None,
+        has_tool_result: bool = False,
+    ) -> float:
+        """
+        Live confidence rule for fast/moderate tiers (escalation threshold = 0.75):
+          start 0.88
+          -0.25 if the question has conflicting_conditions signal or ambiguity markers
+          -0.20 if the answer contains hedging phrases
+          -0.15 if the question has numeric_computation and no calculator result was used
+          -0.10 if the question has high_risk keywords (financial, legal, medical, security, compliance)
+          clamp to [0.30, 0.95]
+        """
+        check_text = original_query if original_query is not None else prompt
+        q_lower = check_text.lower()
+        a_lower = answer.lower()
+        sigs = signals or []
+
+        score = 0.88
+        ambiguous_markers = (
+            "maybe",
+            "unclear",
+            "ambiguous",
+            "contradict",
+            "edge case",
+            "not sure",
+            "escalate",
+            "trick",
+            "hidden",
+        )
+        if (
+            "conflicting_conditions" in sigs
+            or has_conflicting_conditions(check_text)
+            or any(marker in q_lower for marker in ambiguous_markers)
+        ):
+            score -= 0.25
+
+        if any(phrase in a_lower for phrase in _HEDGING_PHRASES):
+            score -= 0.20
+
+        if "numeric_computation" in sigs and not has_tool_result:
+            score -= 0.15
+
+        if any(kw in q_lower for kw in _HIGH_RISK_CONFIDENCE_KEYWORDS):
+            score -= 0.10
+
+        return round(max(0.30, min(0.95, score)), 3)
+
+    @staticmethod
     def _estimate_confidence(
         prompt: str,
         text: str,
@@ -788,7 +904,7 @@ class LLMClient:
         simulate_delay: bool = True,
     ) -> VerifierResult:
         """Audit an answer against the query and verified tool context."""
-        spec = MODEL_SPECS["verifier"]
+        spec_model_id = _active_model_id("verifier")
 
         if not force_simulation and settings.gemini_configured and genai is not None:
             if self._client is None:
@@ -802,16 +918,20 @@ class LLMClient:
             prompt = (
                 "You are a strict verification auditor. Check whether the answer "
                 "accurately and safely addresses the query given any verified tool context.\n"
-                'Respond ONLY with valid JSON: {"verdict":"pass|fail","score":0.0-1.0,"issues":"..."}\n'
+                'Reply ONLY with JSON: {"verdict":"pass"|"fail","reason":"<one short sentence>"}\n'
                 f"Query: {query}\n"
                 f"Tool Context: {tool_context.strip() or 'None'}\n"
                 f"Answer: {answer}"
             )
             try:
-                response = self._client.models.generate_content(
-                    model=spec.model_id,
-                    contents=prompt,
-                )
+                gen_kwargs: dict[str, Any] = {
+                    "model": spec_model_id,
+                    "contents": prompt,
+                }
+                cfg = _build_gen_config("verifier")
+                if cfg is not None:
+                    gen_kwargs["config"] = cfg
+                response = self._call_with_timeout(gen_kwargs)
                 elapsed_ms = (time.perf_counter() - start) * 1000.0
                 raw_text = (getattr(response, "text", None) or "").strip()
                 if not raw_text:
@@ -835,20 +955,26 @@ class LLMClient:
                     prompt_tokens=prompt_tokens,
                     completion_tokens=completion_tokens,
                     latency_ms=round(elapsed_ms, 2),
-                    cost_usd=calculate_cost_usd(
-                        "verifier", prompt_tokens, completion_tokens
+                    cost_usd=calculate_cost_for_model(
+                        spec_model_id, prompt_tokens, completion_tokens, "verifier"
                     ),
-                    model_id=spec.model_id,
+                    model_id=spec_model_id,
                     execution_mode="live",
                     fallback_reason=None,
                 )
             except Exception as exc:
+                logger.warning(
+                    "Gemini verifier failed model=%s status_code=%s error=%s",
+                    spec_model_id,
+                    _extract_error_code(exc),
+                    str(exc)[:300],
+                )
                 _record_live_failure(exc)
                 return self._simulate_verify(
                     query=query,
                     answer=answer,
                     tool_context=tool_context,
-                    fallback_reason=f"Gemini verifier fallback: {type(exc).__name__}",
+                    fallback_reason=_format_fallback_reason(exc, spec_model_id),
                     simulate_delay=simulate_delay,
                 )
 
@@ -904,26 +1030,29 @@ class LLMClient:
 
     @staticmethod
     def _parse_verifier_json(raw_text: str) -> tuple[Literal["pass", "fail"], float, str]:
-        cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text.strip(), flags=re.IGNORECASE)
+        cleaned = raw_text.strip()
+        cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned, flags=re.IGNORECASE)
+        cleaned = re.sub(r"\s*```$", "", cleaned).strip()
         try:
             data = json.loads(cleaned)
+            if not isinstance(data, dict):
+                raise ValueError("Verifier JSON is not an object")
             raw_verdict = str(data.get("verdict", "pass")).strip().lower()
             verdict: Literal["pass", "fail"] = "fail" if raw_verdict == "fail" else "pass"
-            score = max(0.0, min(1.0, float(data.get("score", 0.7))))
-            issues = str(data.get("issues", "Verified")).strip() or "Verified"
-            return verdict, round(score, 3), issues
+            default_score = 0.45 if verdict == "fail" else 0.90
+            raw_score = data.get("score")
+            score = (
+                min(0.95, max(0.0, float(raw_score)))
+                if raw_score is not None
+                else default_score
+            )
+            reason = (
+                str(data.get("reason") or data.get("issues") or "Verified").strip()
+                or "Verified"
+            )
+            return verdict, round(score, 3), reason
         except Exception:
-            verdict_match = re.search(r'"verdict"\s*:\s*"(pass|fail)"', cleaned, re.IGNORECASE)
-            score_match = re.search(r'"score"\s*:\s*([0-9]*\.?[0-9]+)', cleaned)
-            if verdict_match or score_match:
-                v_str = verdict_match.group(1).lower() if verdict_match else "pass"
-                verdict = "fail" if v_str == "fail" else "pass"
-                score = max(
-                    0.0,
-                    min(1.0, float(score_match.group(1)) if score_match else 0.7),
-                )
-                return verdict, round(score, 3), "Parsed via regex fallback"
-            return "pass", 0.7, "Verification JSON parse fallback"
+            return "pass", 0.90, "Checker reply could not be parsed"
 
     def translate_math_expression(
         self, query: str, force_simulation: bool = False

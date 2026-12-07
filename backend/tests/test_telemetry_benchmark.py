@@ -509,7 +509,7 @@ def test_structured_output_escalates_on_validation_failure(
         assert resp.status_code == 200
         body = resp.json()
         assert body["escalated"] is True
-        assert body["route"] == "moderate"
+        assert body["route"] == "high_risk"
         parsed = json.loads(body["answer"])
         jsonschema.validate(instance=parsed, schema=schema)
         schema_steps = [s for s in body["steps"] if s["node_type"] == "schema"]

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import re
 from typing import Any, Iterator
 
@@ -43,6 +44,8 @@ from schemas import (
     ToolOutput,
 )
 from story import build_story
+
+logger = logging.getLogger(__name__)
 
 _NEXT_ROUTE: dict[RoutePath, RoutePath] = {
     "fast": "moderate",
@@ -334,6 +337,13 @@ def iter_inference(
     ) -> None:
         nonlocal cumulative_ms
         cumulative_ms = round(cumulative_ms + latency_ms, 2)
+        logger.info(
+            "step=%s tier=%s latency_ms=%.1f total_ms=%.1f",
+            step_id,
+            tier,
+            latency_ms,
+            cumulative_ms,
+        )
         steps.append(
             StepTrace(
                 step_id=step_id,
@@ -366,17 +376,29 @@ def iter_inference(
     initial_route: RoutePath = complexity.pathway
 
     pre_chunks = rag_retriever.retrieve(contextual_query, top_k=1)
+    has_relevant_doc = bool(
+        pre_chunks and pre_chunks[0].score >= settings.rag_min_cite_score
+    )
     has_ownership = (
         re.search(r"\b(our|my company|we|us)\b", request.query.lower()) is not None
     )
     if initial_route == "fast" and pre_chunks:
         top_chunk = pre_chunks[0]
         if top_chunk.score >= settings.rag_route_min_score or (
-            has_ownership and top_chunk.score >= 0.15
+            has_ownership and top_chunk.score >= settings.rag_min_cite_score
         ):
             initial_route = "moderate"
             complexity.pathway = "moderate"
             complexity.signals.append(f"rag_precheck:{top_chunk.doc_id}")
+    elif initial_route == "moderate" and not has_relevant_doc:
+        fallback_initial: RoutePath = (
+            "high_risk"
+            if complexity.complexity_score >= 0.55
+            or "conflicting_conditions" in complexity.signals
+            else "fast"
+        )
+        initial_route = fallback_initial
+        complexity.pathway = fallback_initial
 
     if use_learned_policy and force_route is None:
         learned_pred = predict_route(request.query)
@@ -457,6 +479,7 @@ def iter_inference(
                 "high_risk"
                 if policy_category == "ambiguous"
                 or learned_policy.dynamic_threshold <= 0.55
+                or (current_route == "fast" and not has_relevant_doc)
                 else _NEXT_ROUTE[current_route]
             )
             if promoted_route != current_route:
@@ -546,6 +569,7 @@ def iter_inference(
                 response_schema=request.response_schema,
                 original_query=request.query,
                 signals=complexity.signals,
+                has_tool_result=any(t.success for t in tool_outputs),
             )
             execution_mode = llm_res.execution_mode
             fallback_reason = llm_res.fallback_reason
@@ -642,6 +666,7 @@ def iter_inference(
                 response_schema=request.response_schema,
                 original_query=request.query,
                 signals=complexity.signals,
+                has_tool_result=any(t.success for t in tool_outputs),
             )
             execution_mode = llm_res.execution_mode
             fallback_reason = llm_res.fallback_reason
@@ -937,7 +962,10 @@ def iter_inference(
             and hop < 2
         )
         if should_escalate:
-            next_route = _NEXT_ROUTE[current_route]
+            if current_route == "fast":
+                next_route: RoutePath = "moderate" if has_relevant_doc else "high_risk"
+            else:
+                next_route = _NEXT_ROUTE[current_route]
             next_pricing_tier = "moderate" if next_route == "moderate" else "complex"
             est_prompt_tokens = max(80, len(request.query.split()) * 4)
             est_completion_tokens = 180 if next_route == "moderate" else 320

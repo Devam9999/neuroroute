@@ -35,7 +35,7 @@ class Settings:
     db_path: Path = _resolve_db_path(os.getenv("DB_PATH", "data/neuroroute.db"))
     docs_dir: Path = BASE_DIR / os.getenv("DOCS_DIR", "data/docs")
     confidence_threshold: float = float(os.getenv("CONFIDENCE_THRESHOLD", "0.75"))
-    confidence_method: str = os.getenv("CONFIDENCE_METHOD", "self_consistency").strip().lower()
+    confidence_method: str = os.getenv("CONFIDENCE_METHOD", "live_rule").strip().lower()
     rag_route_min_score: float = float(os.getenv("RAG_ROUTE_MIN_SCORE", "0.30"))
     rag_min_cite_score: float = float(os.getenv("RAG_MIN_CITE_SCORE", "0.25"))
     policy_window: int = int(os.getenv("POLICY_WINDOW", "20"))

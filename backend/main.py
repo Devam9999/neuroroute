@@ -128,6 +128,12 @@ def health_check(probe: bool = False) -> HealthResponse:
         mode = "live"
         default_mode = "live"
 
+    from pricing import get_model_spec
+
+    tier_models = {
+        get_model_spec(t).model_id
+        for t in ("fast", "moderate", "complex", "verifier")
+    }
     return HealthResponse(
         status="ok",
         mode=mode,
@@ -140,6 +146,7 @@ def health_check(probe: bool = False) -> HealthResponse:
         live_calls=live_health["live_calls"],
         live_failures=live_health["live_failures"],
         model_probes=model_probes,
+        tiers_identical=len(tier_models) == 1,
     )
 
 

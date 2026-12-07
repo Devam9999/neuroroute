@@ -118,6 +118,7 @@ export interface HealthResponse {
   live_calls?: number;
   live_failures?: number;
   model_probes?: Record<string, string> | null;
+  tiers_identical?: boolean;
   version: string;
 }
 
