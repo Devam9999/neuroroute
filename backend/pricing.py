@@ -94,6 +94,16 @@ _TIER_ENV_VAR: dict[TierName, str] = {
 }
 
 
+_DISPLAY_NAMES: dict[str, str] = {
+    "gemini-3.5-flash-lite": "Gemini 3.5 Flash-Lite",
+    "gemini-3.5-flash": "Gemini 3.5 Flash",
+    "gemini-3.8-flash": "Gemini 3.8 Flash",
+    "gemini-2.5-flash-lite": "Gemini 2.5 Flash-Lite",
+    "gemini-2.5-flash": "Gemini 2.5 Flash",
+    "gemini-2.5-pro": "Gemini 2.5 Pro",
+}
+
+
 def get_model_spec(tier: TierName) -> ModelSpec:
     """Return the active ModelSpec for a tier, honoring live MODEL_* env overrides."""
     base = MODEL_SPECS[tier]
@@ -104,7 +114,7 @@ def get_model_spec(tier: TierName) -> ModelSpec:
     return ModelSpec(
         tier=tier,
         model_id=env_model,
-        display_name=env_model,
+        display_name=_DISPLAY_NAMES.get(env_model, env_model),
         input_cost_per_1k=row["input_cost_per_1k"] if row else base.input_cost_per_1k,
         output_cost_per_1k=row["output_cost_per_1k"] if row else base.output_cost_per_1k,
         target_latency_ms=row["target_latency_ms"] if row else base.target_latency_ms,

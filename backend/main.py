@@ -130,9 +130,10 @@ def health_check(probe: bool = False) -> HealthResponse:
 
     from pricing import get_model_spec
 
-    tier_models = {
-        get_model_spec(t).model_id
-        for t in ("fast", "moderate", "complex", "verifier")
+    tiers: tuple[str, ...] = ("fast", "moderate", "complex", "verifier")
+    tier_models = {get_model_spec(t).model_id for t in tiers}  # type: ignore[arg-type]
+    model_display_names = {
+        t: get_model_spec(t).display_name for t in tiers  # type: ignore[arg-type]
     }
     return HealthResponse(
         status="ok",
@@ -147,6 +148,7 @@ def health_check(probe: bool = False) -> HealthResponse:
         live_failures=live_health["live_failures"],
         model_probes=model_probes,
         tiers_identical=len(tier_models) == 1,
+        model_display_names=model_display_names,
     )
 
 

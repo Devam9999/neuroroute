@@ -89,6 +89,7 @@ class InferResponse(BaseModel):
     answer: str
     route: RoutePath
     initial_route: RoutePath
+    route_path: list[str] = Field(default_factory=list)
     complexity: ComplexitySummary
     confidence: float = Field(..., ge=0.0, le=1.0)
     confidence_method: str = "heuristic"
@@ -150,6 +151,7 @@ class HealthResponse(BaseModel):
     live_failures: int = 0
     model_probes: dict[str, str] | None = None
     tiers_identical: bool = False
+    model_display_names: dict[str, str] = Field(default_factory=dict)
     version: str = "0.1.0"
 
 

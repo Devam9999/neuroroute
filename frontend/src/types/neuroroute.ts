@@ -77,6 +77,7 @@ export interface InferResponse {
   answer: string;
   route: RoutePath;
   initial_route: RoutePath;
+  route_path?: string[];
   complexity: ComplexitySummary;
   confidence: number;
   confidence_method?: string;
@@ -119,6 +120,7 @@ export interface HealthResponse {
   live_failures?: number;
   model_probes?: Record<string, string> | null;
   tiers_identical?: boolean;
+  model_display_names?: Record<string, string>;
   version: string;
 }
 

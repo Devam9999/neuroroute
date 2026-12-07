@@ -135,7 +135,7 @@ export function ImpactPanel({
               See what this would save at scale
             </p>
             <p className="max-w-2xl text-xs text-zinc-400">
-              Run the {testLabel} test to project monthly savings. It sends a balanced mix of questions {mixText} through NeuroRoute and compares it with always using the biggest AI.
+              Run the {testLabel} test to project monthly savings. It sends a balanced mix of questions {mixText} through NeuroRoute and compares it with always using the stronger model.
             </p>
           </div>
           <button
@@ -199,7 +199,7 @@ export function ImpactPanel({
             </span>
           </div>
           <p className="mt-1 text-xs text-zinc-300">
-            Routing routine questions away from the biggest AI cuts API spend and wait time at scale.
+            Routing routine questions away from the stronger model cuts API spend and wait time at scale.
           </p>
         </div>
 
@@ -241,7 +241,7 @@ export function ImpactPanel({
                 </span>
               </div>
               <p className="mt-1 text-[11px] text-zinc-400">
-                {Math.round(activeBench.costSavedPct)}% cheaper than sending every question to the biggest AI.
+                {Math.round(activeBench.costSavedPct)}% cheaper than sending every question to the stronger model.
               </p>
             </>
           ) : (
@@ -250,7 +250,7 @@ export function ImpactPanel({
                 No savings on this mix
               </div>
               <p className="mt-1 text-[11px] text-zinc-400">
-                This test mix needed the biggest AI for most questions.
+                This test mix needed the stronger model for most questions.
               </p>
             </>
           )}

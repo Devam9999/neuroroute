@@ -30,6 +30,7 @@ from policy import (
 from pricing import (
     MODEL_SPECS,
     calculate_cost_usd,
+    get_model_spec,
 )
 from rag import rag_retriever
 from sandbox import evaluate_expression, extract_math_expression, translate_money_question
@@ -118,9 +119,15 @@ def _cache_key(
     schema_hash: str = "",
 ) -> str:
     normalized = re.sub(r"\s+", " ", query.strip().lower())
+    models_sig = ",".join(
+        get_model_spec(t).model_id
+        for t in ("fast", "moderate", "complex", "verifier")
+    )
+    live_active = int(settings.gemini_configured and not force_simulation)
     return (
-        f"{normalized}|{round(budget_preference, 2):.2f}"
-        f"|{int(force_simulation)}|{int(use_learned_policy)}|{int(hallucination_check)}"
+        f"{settings.cache_version}|{normalized}|{round(budget_preference, 2):.2f}"
+        f"|{int(force_simulation)}|{live_active}|{models_sig}"
+        f"|{int(use_learned_policy)}|{int(hallucination_check)}"
         f"|{max_cost_usd}|{max_latency_ms}|{history_hash}|{schema_hash}"
     )
 
@@ -185,6 +192,12 @@ def _build_cached_response(
         timestamp_ms=cache_latency,
         detail=label,
     )
+    cached_route_path = cached.get("route_path")
+    if not cached_route_path:
+        init_r = cached.get("initial_route", cached["route"])
+        cached_route_path = (
+            [init_r, cached["route"]] if init_r != cached["route"] else [cached["route"]]
+        )
     res = InferResponse(
         query=request.query,
         execution_mode=cached["execution_mode"],
@@ -192,6 +205,7 @@ def _build_cached_response(
         answer=cached["answer"],
         route=cached["route"],
         initial_route=cached["initial_route"],
+        route_path=list(cached_route_path),
         complexity=ComplexitySummary(**cached["complexity"]),
         confidence=float(cached["confidence"]),
         confidence_method=str(cached.get("confidence_method", "heuristic")),
@@ -463,6 +477,7 @@ def iter_inference(
             return
 
     current_route: RoutePath = initial_route
+    route_path: list[str] = [initial_route]
     promoted_by_policy = False
     promoted_to: str | None = None
     active_threshold = settings.confidence_threshold
@@ -485,6 +500,7 @@ def iter_inference(
             if promoted_route != current_route:
                 promoted_by_policy = True
                 promoted_to = promoted_route
+                route_path.append(promoted_route)
                 graph_detail = (
                     f"Policy learner promoted {current_route} -> {promoted_route} "
                     f"(category={policy_category}, threshold={learned_policy.dynamic_threshold:.2f})"
@@ -1014,6 +1030,7 @@ def iter_inference(
             )
             escalated = True
             escalation_reason = reason
+            route_path.append(next_route)
             escalation_events.append(
                 {
                     "from_route": current_route,
@@ -1079,6 +1096,7 @@ def iter_inference(
         answer=answer,
         route=current_route,
         initial_route=initial_route,
+        route_path=route_path,
         complexity=complexity,
         confidence=round(confidence, 3),
         confidence_method=confidence_method,

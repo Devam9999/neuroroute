@@ -294,7 +294,7 @@ export function TelemetryCharts({
         </div>
         <div className="rounded-lg border border-zinc-800/80 bg-[#09090B]/80 p-3">
           <div className="text-[11px] text-zinc-400">
-            {isSimple ? "Saved vs. biggest AI" : "Cost Saved"}
+            {isSimple ? "Saved vs. stronger model" : "Cost Saved"}
           </div>
           {!enoughData ? (
             <div className="mt-1 text-xs text-zinc-400">{needMoreText}</div>
@@ -343,7 +343,7 @@ export function TelemetryCharts({
             label="Cumulative Cost"
             neuroLabel={fmtMoney(telemetry.total_cost_usd, viewMode)}
             fixedLabel={fmtMoney(telemetry.baseline_cost_usd, viewMode)}
-            fixedHeading={isSimple ? "Biggest AI" : "Fixed Heavy"}
+            fixedHeading={isSimple ? "Stronger model" : "Fixed Heavy"}
             neuroPct={neuroCostRatio}
             savedPct={telemetry.cost_saved_pct}
             enoughData={enoughData}
@@ -353,7 +353,7 @@ export function TelemetryCharts({
             label={isSimple ? "Average Time" : "Average Latency"}
             neuroLabel={fmtTime(telemetry.avg_latency_ms, viewMode)}
             fixedLabel={fmtTime(2500, viewMode)}
-            fixedHeading={isSimple ? "Biggest AI" : "Fixed Heavy"}
+            fixedHeading={isSimple ? "Stronger model" : "Fixed Heavy"}
             neuroPct={neuroLatRatio}
             savedPct={telemetry.latency_saved_pct}
             enoughData={enoughData}
@@ -850,7 +850,7 @@ export function TelemetryCharts({
                       {fmtConfidence(t.confidence, "simple")}
                     </td>
                     <td className="px-2.5 py-1.5 font-mono text-zinc-300">
-                      {fmtTime(t.total_latency_ms, "simple")}
+                      {t.cache_hit ? "Instant" : fmtTime(t.total_latency_ms, "simple")}
                     </td>
                     <td
                       title={`$${t.total_cost_usd.toFixed(6)} USD`}

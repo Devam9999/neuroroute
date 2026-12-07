@@ -40,6 +40,8 @@ class Settings:
     rag_min_cite_score: float = float(os.getenv("RAG_MIN_CITE_SCORE", "0.25"))
     policy_window: int = int(os.getenv("POLICY_WINDOW", "20"))
     cache_ttl_s: int = int(os.getenv("CACHE_TTL_S", "86400"))
+    # Bump CACHE_VERSION whenever routing, confidence or answer logic changes.
+    cache_version: str = os.getenv("CACHE_VERSION", "2026-12-07-1").strip()
     admin_api_key: str = os.getenv("ADMIN_API_KEY", "").strip()
     infer_rate: str = os.getenv("INFER_RATE", "30/minute").strip()
     llm_timeout_s: float = float(os.getenv("LLM_TIMEOUT_S", "20.0"))

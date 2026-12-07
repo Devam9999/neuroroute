@@ -49,6 +49,78 @@ function getSimpleStageSubtitle(stageId: string, fallback: string): string {
   return fallback;
 }
 
+function getRoutePathText(result: InferResponse, mode: LabelMode): string {
+  const path =
+    result.route_path && result.route_path.length > 0
+      ? result.route_path
+      : result.initial_route !== result.route
+        ? [result.initial_route, result.route]
+        : [result.route];
+  return path.map((r) => (mode === "simple" ? fmtRoute(r, "simple") : r)).join(" -> ");
+}
+
+function getInspectorSummary(
+  stageId: string,
+  result: InferResponse,
+  mode: LabelMode
+): string {
+  const isSim = result.execution_mode === "simulated";
+  const timeStr = fmtTime(result.total_latency_ms, mode);
+  if (stageId === "input") {
+    return result.cache_hit ? "Reused a saved answer" : "Received; not asked before";
+  }
+  if (stageId === "estimator") {
+    return result.story?.[0] || result.complexity.reasoning;
+  }
+  if (stageId === "pathway") {
+    const pathText = getRoutePathText(result, mode);
+    const escLine = result.story?.find((l) => l.includes("passed up"));
+    return escLine ? `${pathText} — ${escLine}` : pathText;
+  }
+  if (stageId === "confidence" || stageId === "consistency") {
+    const pct = Math.min(95, Math.round(result.confidence * 100));
+    const thr = Math.round((result.active_threshold ?? 0.75) * 100);
+    const routeName = fmtRoute(result.initial_route, mode);
+    const gateLine = result.story?.find(
+      (l) => l.includes("sure") || l.includes("passed up")
+    );
+    return gateLine || `${routeName} was ${pct}% sure; needs ${thr}%`;
+  }
+  if (stageId === "escalation_verifier") {
+    if (result.verifier_verdict) {
+      return result.verifier_verdict.replace(/^(PASS|FAIL):\s*/i, "");
+    }
+    if (result.escalated) {
+      return result.escalation_reason || "Asked a stronger model for a second opinion";
+    }
+    return "Not used for this question";
+  }
+  if (stageId === "output") {
+    if (result.cache_hit) {
+      return mode === "simple"
+        ? "Reused a saved answer instantly"
+        : "cache hit, 0 tokens";
+    }
+    if (mode === "simple") {
+      const source = isSim
+        ? "the built-in engine"
+        : result.route === "fast"
+          ? "the quick model"
+          : "the stronger model";
+      return `Answer from ${source} in ${timeStr}`;
+    }
+    const modelStep = [...result.steps]
+      .reverse()
+      .find((s) => s.node_type === "model" && s.detail.includes("Model="));
+    const modelMatch = modelStep?.detail.match(/Model=([^,]+)/);
+    const modelName = isSim
+      ? "built-in engine"
+      : modelMatch?.[1] || result.route;
+    return `Answer from ${modelName} in ${timeStr}`;
+  }
+  return "";
+}
+
 function getPlainStepDetail(detail: string, stageId: string, fallback: string): string {
   if (/gemini|high_risk|rag_|ast|_[a-z]|[A-Z]+_[A-Z]+|\$0\.| ms\b|\btok\b/i.test(detail)) {
     return getSimpleStageSubtitle(stageId, fallback);
@@ -240,7 +312,7 @@ function describeStageForQuery(stageId: string, result: InferResponse): string {
     return "Not needed — the first answer was already confident enough.";
   }
   const sec = fmtTime(result.total_latency_ms, "simple");
-  return `Completed in ${sec} (${Math.round(result.baseline_comparison.cost_saved_pct)}% cheaper than always using the biggest AI).`;
+  return `Completed in ${sec} (${Math.round(result.baseline_comparison.cost_saved_pct)}% cheaper than always using the stronger model).`;
 }
 
 export function PathwayGraph({
@@ -479,7 +551,7 @@ export function PathwayGraph({
                 <div className="mt-0.5 text-[11px] opacity-70">
                   {isSimple
                     ? stage.id === "pathway" && result
-                      ? fmtRoute(result.route, "simple")
+                      ? getRoutePathText(result, "simple")
                       : stage.id === "input" && result?.cache_hit
                         ? "From memory"
                         : stage.id === "escalation_verifier"
@@ -489,7 +561,9 @@ export function PathwayGraph({
                               ? "Not needed"
                               : "Reviewed"
                           : getSimpleStageSubtitle(stage.id, stage.subtitle)
-                    : stage.id === "input" && result?.cache_hit
+                    : stage.id === "pathway" && result && result.route_path && result.route_path.length > 1
+                      ? getRoutePathText(result, "engineer")
+                      : stage.id === "input" && result?.cache_hit
                       ? result.cache_type === "semantic"
                         ? `SEMANTIC HIT ${(result.cache_similarity ?? 0).toFixed(2)}`
                         : "CACHE HIT · 0 tokens · $0"
@@ -648,22 +722,15 @@ export function PathwayGraph({
               ? "Ask a question or pick an example above to see each step."
               : "Run an inference query or choose a preset to watch node-by-node execution."}
           </p>
-        ) : matchedSteps.length === 0 ? (
-          <p className="mt-2.5 text-xs text-zinc-400">
-            {isSimple
-              ? `Not needed for ${result.cache_hit ? "a repeated question" : fmtRoute(result.route, "simple")}.`
-              : (
-                <>
-                  Skipped for{" "}
-                  <span className="font-mono text-zinc-300">
-                    {result.cache_hit ? "cache_hit" : result.route}
-                  </span>
-                  .
-                </>
-              )}
+        ) : matchedSteps.length === 0 || activeStage.id === "output" ? (
+          <p className="mt-2.5 text-xs text-zinc-300">
+            {getInspectorSummary(activeStage.id, result, viewMode)}
           </p>
         ) : (
           <div className="mt-2.5 space-y-1.5">
+            <p className="text-xs text-zinc-300">
+              {getInspectorSummary(activeStage.id, result, viewMode)}
+            </p>
             {matchedSteps.map((step) => (
               <div
                 key={step.step_id}
@@ -701,7 +768,11 @@ export function PathwayGraph({
                 </div>
                 {isSimple ? (
                   <div className="flex shrink-0 items-center gap-3 font-mono text-[11px] text-zinc-300 tabular-nums">
-                    <span>{fmtTime(step.latency_ms, "simple")}</span>
+                    <span>
+                      {step.node_type === "cache"
+                        ? "Instant"
+                        : fmtTime(step.latency_ms, "simple")}
+                    </span>
                     <span className="text-zinc-400">·</span>
                     <span title={`$${step.cost_usd.toFixed(6)} USD`}>
                       {fmtMoney(step.cost_usd, "simple")}

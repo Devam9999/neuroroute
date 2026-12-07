@@ -35,14 +35,20 @@ export function fmtPct(x: number): string {
 }
 
 export function fmtConfidence(c: number, mode: LabelMode): string {
+  const capped = Math.min(0.95, c);
   if (mode === "engineer") {
-    return `conf ${c.toFixed(2)}`;
+    return `conf ${capped.toFixed(2)}`;
   }
-  const pct = Math.round(c * 100);
-  if (c >= 0.9) return `Very sure (${pct}%)`;
-  if (c >= 0.75) return `Sure (${pct}%)`;
-  if (c >= 0.5) return `Unsure (${pct}%)`;
+  const pct = Math.min(95, Math.round(capped * 100));
+  if (capped >= 0.9) return `Very sure (${pct}%)`;
+  if (capped >= 0.75) return `Sure (${pct}%)`;
+  if (capped >= 0.5) return `Unsure (${pct}%)`;
   return `Guessing (${pct}%)`;
+}
+
+export function fmtSavingsPct(pct: number): string {
+  if (pct >= 99.5) return "over 99%";
+  return `${Math.round(pct)}%`;
 }
 
 export function fmtRoute(route: RoutePath | string, mode: LabelMode): string {

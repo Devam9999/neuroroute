@@ -35,7 +35,7 @@ export const LABELS = {
   routeModerate: { simple: "Look it up", engineer: "moderate" },
   routeHighRisk: { simple: "Careful analysis", engineer: "high_risk" },
   biggestAi: {
-    simple: "always using the biggest AI",
+    simple: "always using the stronger model",
     engineer: "Fixed Heavy",
   },
   escalationRate: {

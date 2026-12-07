@@ -193,6 +193,10 @@ def init_db(db_path: Path | None = None) -> None:
         if "budget_bucket" not in cache_cols:
             conn.execute("ALTER TABLE query_cache ADD COLUMN budget_bucket TEXT")
         conn.execute(
+            "DELETE FROM query_cache WHERE cache_key NOT LIKE ?",
+            (f"{settings.cache_version}|%",),
+        )
+        conn.execute(
             """
             CREATE TABLE IF NOT EXISTS benchmark_runs (
                 run_id TEXT PRIMARY KEY,
@@ -358,12 +362,13 @@ def find_semantic_cache_hit(
             """
             SELECT payload_json, embedding
             FROM query_cache
-            WHERE policy_category = ?
+            WHERE cache_key LIKE ?
+              AND policy_category = ?
               AND budget_bucket = ?
               AND embedding IS NOT NULL
               AND (expires_at IS NULL OR expires_at > ?)
             """,
-            (policy_category, budget_bucket, now_iso),
+            (f"{settings.cache_version}|%", policy_category, budget_bucket, now_iso),
         ).fetchall()
 
     best_payload: dict | None = None

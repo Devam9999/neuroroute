@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import ReactMarkdown from "react-markdown";
 import {
   Activity,
   BarChart3,
@@ -29,7 +30,7 @@ import {
 import { HeroSection } from "@/components/HeroSection";
 import { ImpactPanel } from "@/components/ImpactPanel";
 import { HERO, L, type LabelKey } from "@/content/explain";
-import { fmtConfidence, fmtMoney, fmtRoute, fmtTime, plural } from "@/lib/format";
+import { fmtConfidence, fmtMoney, fmtRoute, fmtSavingsPct, fmtTime, plural } from "@/lib/format";
 import { PathwayGraph } from "@/components/PathwayGraph";
 import { TelemetryCharts } from "@/components/TelemetryCharts";
 import { ViewModeProvider, useViewMode } from "@/context/ViewModeContext";
@@ -216,7 +217,17 @@ function NeuroRouteDashboard() {
   const [maxCostUsd, setMaxCostUsd] = useState<string>("");
   const [maxLatencyMs, setMaxLatencyMs] = useState<string>("");
   const [inferLoading, setInferLoading] = useState(false);
+  const [slowWait, setSlowWait] = useState(false);
   const [benchLoading, setBenchLoading] = useState(false);
+
+  useEffect(() => {
+    if (!inferLoading) {
+      setSlowWait(false);
+      return;
+    }
+    const timer = setTimeout(() => setSlowWait(true), 3000);
+    return () => clearTimeout(timer);
+  }, [inferLoading]);
   const [benchmarkMode, setBenchmarkMode] = useState<"modeled" | "measured">(
     "modeled"
   );
@@ -952,6 +963,13 @@ function NeuroRouteDashboard() {
                 </div>
               </div>
             </div>
+            {inferLoading && slowWait && (
+              <p className="text-right text-[11px] text-zinc-400">
+                {isSimple
+                  ? "Taking the careful route: a stronger model and a second check can take 10-20 seconds."
+                  : "high_risk path in progress"}
+              </p>
+            )}
           </form>
 
           {error && (
@@ -1062,7 +1080,7 @@ function NeuroRouteDashboard() {
                 )}
                 <span className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-[#09090B] px-2.5 py-0.5 text-zinc-200">
                   <Sparkles className="h-3 w-3 text-zinc-400" />
-                  conf {result.confidence.toFixed(2)}
+                  {fmtConfidence(result.confidence, "engineer")}
                 </span>
                 <span className="rounded-md border border-zinc-800 bg-[#09090B] px-2.5 py-0.5 text-zinc-400">
                   {result.execution_mode}
@@ -1120,11 +1138,10 @@ function NeuroRouteDashboard() {
               )}
 
               {!isSimple && (() => {
+                const complexDisplay =
+                  health?.model_display_names?.complex || "Gemini 3.5 Flash";
                 const basis = result.baseline_comparison.basis ?? "estimated";
-                const basisTitle =
-                  basis === "measured"
-                    ? "Measured: the biggest AI ran as part of this request."
-                    : "Estimated: the biggest AI was not actually run for this question.";
+                const basisTitle = `Compared with sending this question straight to ${complexDisplay} plus a second check.`;
                 const costPct = result.baseline_comparison.cost_saved_pct;
                 const latPct = result.baseline_comparison.latency_saved_pct;
                 const costBadgeCls =
@@ -1146,10 +1163,10 @@ function NeuroRouteDashboard() {
                   className={`rounded-md border px-2.5 py-0.5 ${costBadgeCls}`}
                 >
                   {costPct > 0.5
-                    ? `${Math.round(costPct)}% cheaper than always using the biggest AI`
+                    ? `${fmtSavingsPct(costPct)} cheaper than always using the stronger model`
                     : costPct < -0.5
-                      ? `${Math.round(Math.abs(costPct))}% more than the biggest AI (extra checks)`
-                      : "Same cost as the biggest AI (this question needed it)"}{" "}
+                      ? `${Math.round(Math.abs(costPct))}% more than the stronger model (extra checks)`
+                      : "Same cost as the stronger model (this question needed it)"}{" "}
                   (${result.total_cost_usd.toFixed(6)})
                   {basis === "estimated" && (
                     <span className="ml-1 text-zinc-400">est.</span>
@@ -1160,11 +1177,11 @@ function NeuroRouteDashboard() {
                   className={`rounded-md border px-2.5 py-0.5 ${latBadgeCls}`}
                 >
                   {latPct > 0.5
-                    ? `${Math.round(latPct)}% faster`
+                    ? `${fmtSavingsPct(latPct)} faster`
                     : latPct < -0.5
                       ? `${Math.round(Math.abs(latPct))}% slower (extra care)`
-                      : "Same speed as the biggest AI"}{" "}
-                  ({result.total_latency_ms.toFixed(1)} ms)
+                      : "Same speed as the stronger model"}{" "}
+                  ({result.cache_hit ? "cache hit, 0 tokens" : `${result.total_latency_ms.toFixed(1)} ms`})
                   {basis === "estimated" && (
                     <span className="ml-1 text-zinc-400">est.</span>
                   )}
@@ -1330,13 +1347,12 @@ function NeuroRouteDashboard() {
                 )}
 
                 {isSimple && (() => {
+                  const complexDisplay =
+                    health?.model_display_names?.complex || "Gemini 3.5 Flash";
                   const costPct = result.baseline_comparison.cost_saved_pct;
                   const latPct = result.baseline_comparison.latency_saved_pct;
                   const basis = result.baseline_comparison.basis ?? "estimated";
-                  const basisTitle =
-                    basis === "measured"
-                      ? "Measured: the biggest AI ran as part of this request."
-                      : "Estimated: the biggest AI was not actually run for this question.";
+                  const basisTitle = `Compared with sending this question straight to ${complexDisplay} plus a second check.`;
                   const costCls =
                     costPct > 0.5
                       ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
@@ -1345,10 +1361,10 @@ function NeuroRouteDashboard() {
                         : "border-zinc-700 bg-zinc-900 text-zinc-300";
                   const costLabel =
                     costPct > 0.5
-                      ? `${Math.round(costPct)}% cheaper than always using the biggest AI`
+                      ? `${fmtSavingsPct(costPct)} cheaper than always using the stronger model`
                       : costPct < -0.5
-                        ? `${Math.round(Math.abs(costPct))}% more than the biggest AI (extra checks)`
-                        : "Same cost as the biggest AI (this question needed it)";
+                        ? `${Math.round(Math.abs(costPct))}% more than the stronger model (extra checks)`
+                        : "Same cost as the stronger model (this question needed it)";
                   const latCls =
                     latPct > 0.5
                       ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
@@ -1357,10 +1373,10 @@ function NeuroRouteDashboard() {
                         : "border-zinc-700 bg-zinc-900 text-zinc-300";
                   const latLabel =
                     latPct > 0.5
-                      ? `${Math.round(latPct)}% faster`
+                      ? `${fmtSavingsPct(latPct)} faster`
                       : latPct < -0.5
                         ? `${Math.round(Math.abs(latPct))}% slower (extra care)`
-                        : "Same speed as the biggest AI";
+                        : "Same speed as the stronger model";
                   const hasVerifierStep =
                     Boolean(result.verifier_verdict) ||
                     result.steps.some((s) => s.node_type === "verifier");
@@ -1397,7 +1413,9 @@ function NeuroRouteDashboard() {
                         {fmtMoney(result.total_cost_usd, "simple")}
                       </span>
                       <span className="rounded-md border border-zinc-800 bg-[#111113] px-2 py-0.5 font-mono tabular-nums text-zinc-300">
-                        {fmtTime(result.total_latency_ms, "simple")}
+                        {result.cache_hit
+                          ? "Reused a saved answer instantly"
+                          : fmtTime(result.total_latency_ms, "simple")}
                       </span>
                       <span className="rounded-md border border-zinc-800 bg-[#111113] px-2 py-0.5 text-zinc-300">
                         {fmtConfidence(result.confidence, "simple")}
@@ -1434,9 +1452,50 @@ function NeuroRouteDashboard() {
                     <code>{renderHighlightedJson(result.answer)}</code>
                   </pre>
                 ) : (
-                  <p className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-100">
-                    {result.answer}
-                  </p>
+                  <div className="space-y-2 text-sm leading-relaxed text-zinc-100">
+                    <ReactMarkdown
+                      components={{
+                        p: ({ children }) => <p className="leading-relaxed">{children}</p>,
+                        strong: ({ children }) => (
+                          <strong className="font-semibold text-white">{children}</strong>
+                        ),
+                        em: ({ children }) => <em className="italic text-zinc-200">{children}</em>,
+                        h1: ({ children }) => (
+                          <p className="font-semibold text-white">{children}</p>
+                        ),
+                        h2: ({ children }) => (
+                          <p className="font-semibold text-white">{children}</p>
+                        ),
+                        h3: ({ children }) => (
+                          <p className="font-semibold text-white">{children}</p>
+                        ),
+                        ul: ({ children }) => (
+                          <ul className="list-disc space-y-1 pl-5">{children}</ul>
+                        ),
+                        ol: ({ children }) => (
+                          <ol className="list-decimal space-y-1 pl-5">{children}</ol>
+                        ),
+                        li: ({ children }) => <li className="leading-relaxed">{children}</li>,
+                        code: ({ children }) => (
+                          <code className="rounded bg-zinc-800 px-1 py-0.5 font-mono text-xs text-zinc-200">
+                            {children}
+                          </code>
+                        ),
+                        a: ({ href, children }) => (
+                          <a
+                            href={href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-sky-400 underline decoration-sky-500/50 underline-offset-2 hover:text-sky-300"
+                          >
+                            {children}
+                          </a>
+                        ),
+                      }}
+                    >
+                      {result.answer}
+                    </ReactMarkdown>
+                  </div>
                 )}
                 {result.offline_source && (
                   <div className="mt-2 text-[11px] text-zinc-400">
@@ -1647,8 +1706,19 @@ function NeuroRouteDashboard() {
                       </div>
                     );
                   }
-                  const verdictText = result.verifier_verdict || "";
-                  const isLong = verdictText.length > 160;
+                  const rawVerdict = (result.verifier_verdict || "").trim();
+                  const isFail = /^fail\b/i.test(rawVerdict);
+                  const reasonText = rawVerdict
+                    .replace(/^(?:PASS|FAIL)\s*:\s*/i, "")
+                    .trim();
+                  const displayVerdict = isFail
+                    ? reasonText
+                      ? `Second check: Found issues. ${reasonText}`
+                      : "Second check: Found issues."
+                    : reasonText
+                      ? `Second check: Passed. ${reasonText}`
+                      : "Second check: Passed.";
+                  const isLong = displayVerdict.length > 160;
                   return (
                     <div className="rounded border border-violet-500/30 bg-violet-500/[0.07] px-2.5 py-2 text-[11px] text-zinc-300">
                       <p
@@ -1657,9 +1727,8 @@ function NeuroRouteDashboard() {
                         }`}
                       >
                         <span className="font-semibold text-violet-300">
-                          Verifier:
-                        </span>{" "}
-                        {verdictText}
+                          {displayVerdict}
+                        </span>
                       </p>
                       {isLong && (
                         <button
