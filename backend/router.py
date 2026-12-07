@@ -15,6 +15,7 @@ from database import (
     append_session_messages,
     find_semantic_cache_hit,
     get_cached_payload,
+    get_measured_heavy_latency_avg,
     get_session_history,
     set_cached_payload,
 )
@@ -140,19 +141,29 @@ def _budget_bucket(budget_preference: float) -> str:
     return "mid"
 
 
-def _estimated_heavy_baseline(query: str) -> tuple[float, float]:
+def _estimated_heavy_baseline(
+    query: str, is_live: bool = False
+) -> tuple[float, float, int | None]:
     p, c = estimate_tokens(query, "complex")
     cost = round(
         calculate_cost_usd("complex", p, c)
         + calculate_cost_usd("verifier", p + c, max(60, c // 3)),
         8,
     )
-    latency = round(
-        MODEL_SPECS["complex"].target_latency_ms
-        + MODEL_SPECS["verifier"].target_latency_ms,
-        2,
-    )
-    return cost, latency
+    sample_count: int | None = None
+    measured_avg: float | None = None
+    if is_live:
+        measured_avg, count = get_measured_heavy_latency_avg(limit=50, min_samples=3)
+        sample_count = count
+    if measured_avg is not None:
+        latency = measured_avg
+    else:
+        latency = round(
+            MODEL_SPECS["complex"].target_latency_ms
+            + MODEL_SPECS["verifier"].target_latency_ms,
+            2,
+        )
+    return cost, latency, sample_count
 
 
 def _build_cached_response(
@@ -166,7 +177,7 @@ def _build_cached_response(
     fixed_latency = float(cached_baseline.get("fixed_heavy_latency_ms", 0.0))
     fixed_cost = float(cached_baseline.get("fixed_heavy_cost_usd", 0.0))
     if fixed_latency <= 0.0 or fixed_cost <= 0.0:
-        fixed_cost, fixed_latency = _estimated_heavy_baseline(request.query)
+        fixed_cost, fixed_latency, _ = _estimated_heavy_baseline(request.query)
     basis = cached_baseline.get("basis", "estimated")
     if basis not in {"measured", "estimated"}:
         basis = "estimated"
@@ -1080,8 +1091,11 @@ def iter_inference(
         fixed_cost = round(first_complex_cost + first_verifier_cost, 8)
         fixed_latency = round(first_complex_latency + first_verifier_latency, 2)
         basis: str = "measured"
+        baseline_sample_count: int | None = None
     else:
-        fixed_cost, fixed_latency = _estimated_heavy_baseline(request.query)
+        fixed_cost, fixed_latency, baseline_sample_count = _estimated_heavy_baseline(
+            request.query, is_live=(execution_mode == "live")
+        )
         basis = "estimated"
 
     latency_saved_ms = round(fixed_latency - cumulative_ms, 2)
@@ -1126,6 +1140,7 @@ def iter_inference(
             cost_saved_usd=cost_saved_usd,
             cost_saved_pct=cost_saved_pct,
             basis=basis,  # type: ignore[arg-type]
+            baseline_sample_count=baseline_sample_count,
         ),
     )
     response.story = build_story(

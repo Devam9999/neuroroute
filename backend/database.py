@@ -295,6 +295,48 @@ def count_non_cache_traces(db_path: Path | None = None) -> int:
     return int(row["cnt"]) if row else 0
 
 
+def get_measured_heavy_latency_avg(
+    limit: int = 50, min_samples: int = 3, db_path: Path | None = None
+) -> tuple[float | None, int]:
+    """Return (avg_ms, sample_count) of complex + verifier latencies from recent live traces."""
+    with db_session(db_path) as conn:
+        rows = conn.execute(
+            "SELECT steps_json, payload_json FROM traces WHERE cache_hit = 0 ORDER BY timestamp DESC"
+        ).fetchall()
+
+    samples: list[float] = []
+    for row in rows:
+        if not row["payload_json"] or not row["steps_json"]:
+            continue
+        try:
+            payload = json.loads(row["payload_json"])
+            if payload.get("execution_mode") != "live":
+                continue
+            steps = json.loads(row["steps_json"])
+        except (TypeError, ValueError):
+            continue
+
+        complex_ms: float | None = None
+        verifier_ms: float | None = None
+        for step in steps:
+            if step.get("status") != "completed":
+                continue
+            node_type = step.get("node_type")
+            if node_type == "model" and step.get("tier") == "high_risk":
+                complex_ms = float(step.get("latency_ms", 0.0))
+            elif node_type == "verifier":
+                verifier_ms = float(step.get("latency_ms", 0.0))
+
+        if complex_ms is not None and verifier_ms is not None:
+            samples.append(complex_ms + verifier_ms)
+            if len(samples) >= limit:
+                break
+
+    if len(samples) < min_samples:
+        return None, len(samples)
+    return round(sum(samples) / len(samples), 2), len(samples)
+
+
 def get_cached_payload(
     cache_key: str, db_path: Path | None = None
 ) -> dict | None:

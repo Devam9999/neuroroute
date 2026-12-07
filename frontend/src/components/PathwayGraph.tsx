@@ -762,7 +762,7 @@ export function PathwayGraph({
                   </div>
                   <p className="mt-0.5 truncate text-[11px] text-zinc-400">
                     {isSimple
-                      ? getPlainStepDetail(step.detail, activeStage.id, activeStage.subtitle)
+                      ? getInspectorSummary(activeStage.id, result, "simple")
                       : step.detail}
                   </p>
                 </div>

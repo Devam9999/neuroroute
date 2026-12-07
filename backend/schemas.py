@@ -69,6 +69,7 @@ class BaselineComparison(BaseModel):
     cost_saved_usd: float
     cost_saved_pct: float
     basis: Literal["measured", "estimated"] = "estimated"
+    baseline_sample_count: int | None = None
 
 
 class ComplexitySummary(BaseModel):

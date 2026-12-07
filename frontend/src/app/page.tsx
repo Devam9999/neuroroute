@@ -1141,7 +1141,13 @@ function NeuroRouteDashboard() {
                 const complexDisplay =
                   health?.model_display_names?.complex || "Gemini 3.5 Flash";
                 const basis = result.baseline_comparison.basis ?? "estimated";
-                const basisTitle = `Compared with sending this question straight to ${complexDisplay} plus a second check.`;
+                const sampleCount = result.baseline_comparison.baseline_sample_count ?? 0;
+                const basisTitle =
+                  basis === "estimated"
+                    ? sampleCount >= 3
+                      ? `Estimated from ${sampleCount} recent careful-analysis runs (${complexDisplay} + second check).`
+                      : `Estimated from default values (${complexDisplay} + second check).`
+                    : `Compared with sending this question straight to ${complexDisplay} plus a second check.`;
                 const costPct = result.baseline_comparison.cost_saved_pct;
                 const latPct = result.baseline_comparison.latency_saved_pct;
                 const costBadgeCls =
@@ -1352,7 +1358,13 @@ function NeuroRouteDashboard() {
                   const costPct = result.baseline_comparison.cost_saved_pct;
                   const latPct = result.baseline_comparison.latency_saved_pct;
                   const basis = result.baseline_comparison.basis ?? "estimated";
-                  const basisTitle = `Compared with sending this question straight to ${complexDisplay} plus a second check.`;
+                  const sampleCount = result.baseline_comparison.baseline_sample_count ?? 0;
+                  const basisTitle =
+                    basis === "estimated"
+                      ? sampleCount >= 3
+                        ? `Estimated from ${sampleCount} recent careful-analysis runs (${complexDisplay} + second check).`
+                        : `Estimated from default values (${complexDisplay} + second check).`
+                      : `Compared with sending this question straight to ${complexDisplay} plus a second check.`;
                   const costCls =
                     costPct > 0.5
                       ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"

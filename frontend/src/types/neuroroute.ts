@@ -57,6 +57,7 @@ export interface BaselineComparison {
   cost_saved_usd: number;
   cost_saved_pct: number;
   basis?: "measured" | "estimated";
+  baseline_sample_count?: number | null;
 }
 
 export interface ComplexitySummary {
