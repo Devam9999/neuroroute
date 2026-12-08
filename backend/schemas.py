@@ -12,7 +12,7 @@ RoutePath = Literal["fast", "moderate", "high_risk"]
 ComplexityLabel = Literal["low", "medium", "high"]
 ExecutionMode = Literal["live", "simulated", "mixed"]
 AnswerSource = Literal["live_model", "built_in_engine"]
-VerifierMode = Literal["live", "not_run", "skipped_offline"]
+VerifierMode = Literal["live", "failed", "not_run", "skipped_offline"]
 AnswerCompleteness = Literal["complete", "partial"]
 HealthMode = Literal["live", "degraded", "simulated"]
 

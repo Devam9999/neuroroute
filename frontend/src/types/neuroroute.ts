@@ -2,7 +2,7 @@ export type RoutePath = "fast" | "moderate" | "high_risk";
 export type ComplexityLabel = "low" | "medium" | "high";
 export type ExecutionMode = "live" | "simulated" | "mixed";
 export type AnswerSource = "live_model" | "built_in_engine";
-export type VerifierMode = "live" | "not_run" | "skipped_offline";
+export type VerifierMode = "live" | "failed" | "not_run" | "skipped_offline";
 export type AnswerCompleteness = "complete" | "partial";
 
 export interface ChatMessage {

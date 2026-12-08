@@ -133,10 +133,11 @@ function getSimpleStepRowContent(
   };
 
   if (step.node_type === "escalation") {
-    const arrowMatch = step.detail.match(/\b(fast|moderate|high_risk)\s*->\s*(fast|moderate|high_risk)\b/i);
+    const routeSource = `${step.name} ${step.detail}`;
+    const arrowMatch = routeSource.match(/\b(fast|moderate|high_risk)\s*->\s*(fast|moderate|high_risk)\b/i);
     const fromRoute = arrowMatch ? routeNames[arrowMatch[1].toLowerCase()] || arrowMatch[1] : "Earlier step";
     const toRoute = arrowMatch ? routeNames[arrowMatch[2].toLowerCase()] || arrowMatch[2] : "stronger model";
-    const confMatch = step.detail.match(/([0-9.]+)\s*<\s*threshold\s*([0-9.]+)/i);
+    const confMatch = step.detail.match(/([0-9.]+)\s*<\s*(?:threshold\s*)?([0-9.]+)/i);
     if (confMatch) {
       const pct = Math.round(parseFloat(confMatch[1]) * 100);
       const thr = Math.round(parseFloat(confMatch[2]) * 100);
@@ -145,9 +146,12 @@ function getSimpleStepRowContent(
         text: `${fromRoute} was ${pct}% sure (needs ${thr}%), so it went to ${toRoute}`,
       };
     }
+    const storyEscalation = (result.story || []).find((line) =>
+      /passed up/i.test(line)
+    );
     return {
       label: "Passed up",
-      text: `${fromRoute} passed this up to ${toRoute} for extra care`,
+      text: storyEscalation || `${fromRoute} passed this up to ${toRoute} for extra care`,
     };
   }
 
@@ -155,6 +159,12 @@ function getSimpleStepRowContent(
     const verifierMode =
       result.verifier_mode ??
       (result.execution_mode === "simulated" ? "skipped_offline" : "live");
+    if (verifierMode === "failed") {
+      return {
+        label: "Second check",
+        text: "The second check could not run because the AI was busy, so this answer was not independently checked.",
+      };
+    }
     if (verifierMode === "skipped_offline" || /skipped/i.test(step.detail)) {
       return {
         label: "Second check",

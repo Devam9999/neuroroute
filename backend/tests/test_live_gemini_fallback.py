@@ -563,3 +563,162 @@ def test_complex_and_verifier_use_tier_timeouts(
     assert gen_res.execution_mode == "live"
     assert ver_res.execution_mode == "live"
     assert seen_timeouts == [45.0, 30.0]
+
+
+def test_verifier_fails_sets_failed_mode_and_caps_confidence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FORCE_SIMULATION", "1")
+    test_db = tmp_path / "test_verifier_failed.db"
+    monkeypatch.setattr(database, "settings", replace(settings, db_path=test_db))
+    database.init_db()
+
+    def fake_generate_content(*, model: str, contents: str, config=None):
+        if "strict verification auditor" in str(contents).lower():
+            raise _FakeApiError("503 UNAVAILABLE", code=503)
+        return _fake_response("Careful analysis completed.")
+
+    fake_client = SimpleNamespace(
+        models=SimpleNamespace(generate_content=fake_generate_content)
+    )
+    monkeypatch.setattr(llm_client_mod.llm_client, "_client", fake_client)
+    monkeypatch.setattr(
+        llm_client_mod,
+        "settings",
+        replace(settings, gemini_api_key="test-key", force_simulation=False),
+    )
+
+    with TestClient(app) as client:
+        client.post("/api/policy/reset", headers=HEADERS)
+        resp = client.post(
+            "/api/infer",
+            json={
+                "query": "Calculate 15% of 2400 and verify the financial compliance impact.",
+                "budget_preference": 0.5,
+            },
+            headers={"X-Forwarded-For": "10.60.0.21"},
+        )
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["verifier_mode"] == "failed"
+    assert data["verified"] is False
+    assert data["verifier_verdict"] is None
+    assert data["confidence"] <= 0.80
+
+
+def test_verifier_live_fail_verdict_sets_found_issues(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FORCE_SIMULATION", "1")
+    test_db = tmp_path / "test_verifier_fail_verdict.db"
+    monkeypatch.setattr(database, "settings", replace(settings, db_path=test_db))
+    database.init_db()
+
+    def fake_generate_content(*, model: str, contents: str, config=None):
+        if "strict verification auditor" in str(contents).lower():
+            return _fake_response('{"verdict":"fail","score":0.42,"reason":"Missing deadline detail."}')
+        return _fake_response("Draft answer without deadline.")
+
+    fake_client = SimpleNamespace(
+        models=SimpleNamespace(generate_content=fake_generate_content)
+    )
+    monkeypatch.setattr(llm_client_mod.llm_client, "_client", fake_client)
+    monkeypatch.setattr(
+        llm_client_mod,
+        "settings",
+        replace(settings, gemini_api_key="test-key", force_simulation=False),
+    )
+
+    with TestClient(app) as client:
+        client.post("/api/policy/reset", headers=HEADERS)
+        resp = client.post(
+            "/api/infer",
+            json={
+                "query": "Calculate 15% of 2400 and verify the financial compliance impact.",
+                "budget_preference": 0.5,
+            },
+            headers={"X-Forwarded-For": "10.60.0.22"},
+        )
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["verifier_mode"] == "live"
+    assert data["verified"] is False
+    assert data["verifier_verdict"].startswith("FAIL:")
+
+
+def test_max_tokens_finish_trims_to_sentence_end(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fake_generate_content(*, model: str, contents: str, config=None):
+        return SimpleNamespace(
+            text="First complete sentence. Second complete sentence. Cut off mid",
+            candidates=[SimpleNamespace(finish_reason="MAX_TOKENS")],
+            usage_metadata=SimpleNamespace(prompt_token_count=30, candidates_token_count=50),
+        )
+
+    fake_client = SimpleNamespace(
+        models=SimpleNamespace(generate_content=fake_generate_content)
+    )
+    monkeypatch.setattr(llm_client_mod.llm_client, "_client", fake_client)
+    monkeypatch.setattr(
+        llm_client_mod,
+        "settings",
+        replace(
+            settings,
+            gemini_api_key="test-key",
+            force_simulation=False,
+            confidence_method="heuristic",
+        ),
+    )
+
+    res = llm_client_mod.llm_client.generate(
+        prompt="Explain compliance rules.",
+        tier="complex",
+        force_simulation=False,
+        simulate_delay=False,
+    )
+    assert res.text == "First complete sentence. Second complete sentence. (Answer shortened.)"
+
+
+def test_refund_question_prompt_contains_doc_grounding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FORCE_SIMULATION", "1")
+    test_db = tmp_path / "test_refund_prompt.db"
+    monkeypatch.setattr(database, "settings", replace(settings, db_path=test_db))
+    database.init_db()
+
+    captured_prompts: list[str] = []
+
+    def fake_generate_content(*, model: str, contents: str, config=None):
+        text_in = str(contents)
+        captured_prompts.append(text_in)
+        if "strict verification auditor" in text_in.lower():
+            return _fake_response('{"verdict":"pass","score":0.9,"reason":"Grounded in policy."}')
+        return _fake_response("Grounded answer [Refund Rules].")
+
+    fake_client = SimpleNamespace(
+        models=SimpleNamespace(generate_content=fake_generate_content)
+    )
+    monkeypatch.setattr(llm_client_mod.llm_client, "_client", fake_client)
+    monkeypatch.setattr(
+        llm_client_mod,
+        "settings",
+        replace(settings, gemini_api_key="test-key", force_simulation=False),
+    )
+
+    with TestClient(app) as client:
+        client.post("/api/policy/reset", headers=HEADERS)
+        resp = client.post(
+            "/api/infer",
+            json={
+                "query": "Can I get a refund if I cancelled after the deadline but the product was faulty?",
+                "budget_preference": 0.5,
+            },
+            headers={"X-Forwarded-For": "10.60.0.23"},
+        )
+
+    assert resp.status_code == 200
+    assert any("Answer ONLY from the company documents" in p for p in captured_prompts)

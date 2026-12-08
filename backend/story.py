@@ -125,6 +125,10 @@ def build_story(
             lines.append("A second AI reviewed the answer and found no problems.")
         else:
             lines.append("A second AI reviewed the answer and flagged issues.")
+    elif verifier_mode == "failed":
+        lines.append(
+            "The second check could not run because the AI was busy, so this answer was not independently checked."
+        )
     elif verifier_mode == "skipped_offline":
         lines.append(
             "The extra review step only runs with the live AI, so this answer was not independently checked."

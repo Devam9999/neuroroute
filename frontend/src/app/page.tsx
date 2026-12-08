@@ -1105,21 +1105,32 @@ function NeuroRouteDashboard() {
                   </span>
                 )}
                 {(() => {
-                  const hasVerifierStep =
-                    Boolean(result.verifier_verdict) ||
-                    result.steps.some((s) => s.node_type === "verifier");
-                  if (!hasVerifierStep) return null;
-                  if (result.verified === true) {
+                  const verifierMode =
+                    result.verifier_mode ??
+                    (result.steps.some((s) => s.node_type === "verifier")
+                      ? result.execution_mode === "simulated"
+                        ? "skipped_offline"
+                        : "live"
+                      : "not_run");
+                  if (verifierMode === "not_run") return null;
+                  if (verifierMode === "live" && result.verified === true) {
                     return (
                       <span className="rounded-md border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 font-semibold text-emerald-300">
                         Verified
                       </span>
                     );
                   }
-                  if (result.execution_mode === "simulated") {
+                  if (verifierMode === "failed") {
                     return (
                       <span className="rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-0.5 font-medium text-zinc-300">
-                        Not verified (demo mode)
+                        Not checked (AI busy)
+                      </span>
+                    );
+                  }
+                  if (verifierMode === "skipped_offline") {
+                    return (
+                      <span className="rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-0.5 font-medium text-zinc-300">
+                        Not checked (built-in engine)
                       </span>
                     );
                   }
@@ -1414,25 +1425,35 @@ function NeuroRouteDashboard() {
                       : latPct < -0.5
                         ? `${Math.round(Math.abs(latPct))}% slower (extra care)`
                         : "Same speed as the stronger model";
-                  const hasVerifierStep =
-                    Boolean(result.verifier_verdict) ||
-                    result.steps.some((s) => s.node_type === "verifier");
-                  const verificationChip = !hasVerifierStep
-                    ? null
-                    : result.verified === true
-                      ? {
-                          label: "Verified",
-                          cls: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
-                        }
-                      : result.execution_mode === "simulated"
+                  const verifierMode =
+                    result.verifier_mode ??
+                    (result.steps.some((s) => s.node_type === "verifier")
+                      ? result.execution_mode === "simulated"
+                        ? "skipped_offline"
+                        : "live"
+                      : "not_run");
+                  const verificationChip =
+                    verifierMode === "not_run"
+                      ? null
+                      : verifierMode === "live" && result.verified === true
                         ? {
-                            label: "Not verified (demo mode)",
-                            cls: "border-zinc-700 bg-zinc-900 text-zinc-300",
+                            label: "Verified",
+                            cls: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
                           }
-                        : {
-                            label: "Checker found issues",
-                            cls: "border-amber-500/40 bg-amber-500/10 text-amber-300",
-                          };
+                        : verifierMode === "failed"
+                          ? {
+                              label: "Not checked (AI busy)",
+                              cls: "border-zinc-700 bg-zinc-900 text-zinc-300",
+                            }
+                          : verifierMode === "skipped_offline"
+                            ? {
+                                label: "Not checked (built-in engine)",
+                                cls: "border-zinc-700 bg-zinc-900 text-zinc-300",
+                              }
+                            : {
+                                label: "Checker found issues",
+                                cls: "border-amber-500/40 bg-amber-500/10 text-amber-300",
+                              };
 
                   return (
                     <div className="mb-3 flex flex-wrap gap-1.5 text-[11px]">
@@ -1741,6 +1762,13 @@ function NeuroRouteDashboard() {
                     (result.execution_mode === "simulated" ? "skipped_offline" : "live");
                   if (verifierMode === "not_run") {
                     return null;
+                  }
+                  if (verifierMode === "failed") {
+                    return (
+                      <div className="rounded border border-zinc-800 bg-[#111113] px-2.5 py-2 text-[11px] text-zinc-400">
+                        The second check could not run because the AI was busy, so this answer was not independently checked.
+                      </div>
+                    );
                   }
                   if (verifierMode === "skipped_offline") {
                     return (

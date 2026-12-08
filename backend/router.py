@@ -22,7 +22,13 @@ from database import (
 from estimator import estimate_complexity
 from learned_router import predict_route
 from llm_client import estimate_tokens, llm_client
-from offline_answers import answer_careful, answer_conflicting_conditions, answer_fast, answer_from_docs
+from offline_answers import (
+    answer_careful,
+    answer_conflicting_conditions,
+    answer_fast,
+    answer_from_docs,
+    retrieve_conflicting_parts,
+)
 from policy import (
     classify_query_category,
     get_category_policy,
@@ -140,6 +146,13 @@ def _budget_bucket(budget_preference: float) -> str:
         return "high"
     return "mid"
 
+
+_DOC_GROUNDED_SYSTEM_PROMPT = (
+    "You are a company assistant. Answer ONLY from the company documents provided. "
+    "If the question has parts the documents do not cover, say clearly which part is not covered "
+    "and suggest contacting the relevant team. Do not give general legal advice or rules from other countries. "
+    "Keep the answer under 120 words. Cite the document title in brackets."
+)
 
 _PARTIAL_ANSWER_PHRASES = (
     "do not cover this case",
@@ -721,18 +734,25 @@ def iter_inference(
             )
             yield from flush_steps()
 
+            strong_sources = [c for c in rag_sources if c.score >= settings.rag_min_cite_score]
             context_block = "\n".join(
-                f"[{c.doc_id} | score={c.score}] {c.snippet}" for c in rag_sources
+                f"[{c.title} ({c.doc_id}) | score={c.score}] {c.snippet}"
+                for c in strong_sources
             )
             rag_prompt = (
-                f"Context:\n{context_block}\n\nQuestion: {contextual_query}{tool_context}{schema_error_hint}"
+                f"Company Documents:\n{context_block}\n\nQuestion: {contextual_query}{tool_context}{schema_error_hint}"
                 if context_block
                 else f"{contextual_query}{tool_context}{schema_error_hint}"
+            )
+            moderate_system = (
+                _DOC_GROUNDED_SYSTEM_PROMPT
+                if strong_sources
+                else "Answer grounded in the retrieved context and cite source filenames. Keep the answer under 150 words."
             )
             llm_res = llm_client.generate(
                 prompt=rag_prompt,
                 tier="moderate",
-                system_instruction="Answer grounded in the retrieved context and cite source filenames.",
+                system_instruction=moderate_system,
                 force_simulation=request.force_simulation,
                 simulate_delay=simulate_delay,
                 hallucination_check=request.hallucination_check,
@@ -814,7 +834,9 @@ def iter_inference(
                 s.startswith("domain_docs:") for s in complexity.signals
             )
             if not rag_sources and (
-                has_doc_signal or policy_category in {"rag_policy", "ambiguous"}
+                has_doc_signal
+                or policy_category in {"rag_policy", "ambiguous"}
+                or "conflicting_conditions" in complexity.signals
             ):
                 chunks = rag_retriever.retrieve(contextual_query, top_k=2)
                 rag_sources = [
@@ -828,11 +850,58 @@ def iter_inference(
                     if c.score >= settings.rag_min_cite_score
                 ]
 
-            heavy_prompt = f"{contextual_query}{tool_context}{schema_error_hint}"
+            part_matches = (
+                retrieve_conflicting_parts(request.query)
+                if "conflicting_conditions" in complexity.signals
+                else []
+            )
+            if part_matches:
+                seen_doc_snips = {(s.doc_id, s.snippet) for s in rag_sources}
+                for _, src in part_matches:
+                    key = (src.doc_id, src.snippet)
+                    if key not in seen_doc_snips:
+                        seen_doc_snips.add(key)
+                        rag_sources.append(
+                            RagSource(
+                                doc_id=src.doc_id,
+                                title=src.title,
+                                score=src.score,
+                                snippet=src.snippet,
+                            )
+                        )
+
+            strong_sources = [c for c in rag_sources if c.score >= settings.rag_min_cite_score]
+            context_block = "\n".join(
+                f"[{c.title} ({c.doc_id}) | score={c.score}] {c.snippet}"
+                for c in strong_sources
+            )
+            if strong_sources and part_matches:
+                parts_block = "\n".join(
+                    f"- Part: {part_text}\n  Document [{src.title}]: {src.snippet}"
+                    for part_text, src in part_matches
+                )
+                heavy_prompt = (
+                    f"Company Documents:\n{context_block}\n\n"
+                    f"Answer each part of the question separately using only the documents above:\n{parts_block}\n\n"
+                    f"Question: {contextual_query}{tool_context}{schema_error_hint}"
+                )
+            elif context_block:
+                heavy_prompt = (
+                    f"Company Documents:\n{context_block}\n\n"
+                    f"Question: {contextual_query}{tool_context}{schema_error_hint}"
+                )
+            else:
+                heavy_prompt = f"{contextual_query}{tool_context}{schema_error_hint}"
+
+            complex_system = (
+                _DOC_GROUNDED_SYSTEM_PROMPT
+                if strong_sources
+                else "Perform thorough multi-step reasoning and incorporate any verified tool outputs. Keep the answer under 150 words."
+            )
             llm_res = llm_client.generate(
                 prompt=heavy_prompt,
                 tier="complex",
-                system_instruction="Perform thorough multi-step reasoning and incorporate any verified tool outputs.",
+                system_instruction=complex_system,
                 force_simulation=request.force_simulation,
                 simulate_delay=simulate_delay,
                 response_schema=request.response_schema,
@@ -914,6 +983,14 @@ def iter_inference(
             if first_verifier_cost is None:
                 first_verifier_cost = ver_res.cost_usd
                 first_verifier_latency = ver_res.latency_ms
+            is_intentional_offline = bool(
+                request.force_simulation
+                or ver_res.fallback_reason
+                in {
+                    "Forced simulation requested",
+                    "GEMINI_API_KEY not configured; running deterministic simulation",
+                }
+            )
             add_step(
                 step_id=f"verifier_{hop}",
                 name="Secondary Verifier Model",
@@ -922,9 +999,18 @@ def iter_inference(
                 latency_ms=ver_res.latency_ms,
                 tokens_used=ver_res.prompt_tokens + ver_res.completion_tokens,
                 cost_usd=ver_res.cost_usd,
-                status="completed" if ver_res.verdict == "pass" else "failed",
+                status=(
+                    "failed"
+                    if ver_res.verdict == "fail"
+                    or (ver_res.execution_mode == "simulated" and not is_intentional_offline)
+                    else "completed"
+                ),
                 detail=(
-                    "Verifier skipped (simulation mode)"
+                    (
+                        "Second check skipped (built-in engine)"
+                        if is_intentional_offline
+                        else "Second check unavailable (AI busy)"
+                    )
                     if ver_res.execution_mode == "simulated"
                     else f"{ver_res.verdict.upper()}: {ver_res.issues} (score={ver_res.score:.2f})"
                 ),
@@ -937,7 +1023,7 @@ def iter_inference(
                 retry_res = llm_client.generate(
                     prompt=retry_prompt,
                     tier="complex",
-                    system_instruction="Perform thorough multi-step reasoning and incorporate any verified tool outputs.",
+                    system_instruction=complex_system,
                     force_simulation=request.force_simulation,
                     simulate_delay=simulate_delay,
                 )
@@ -989,18 +1075,39 @@ def iter_inference(
                     latency_ms=ver_res.latency_ms,
                     tokens_used=ver_res.prompt_tokens + ver_res.completion_tokens,
                     cost_usd=ver_res.cost_usd,
-                    status="completed" if ver_res.verdict == "pass" else "failed",
+                    status=(
+                        "failed"
+                        if ver_res.verdict == "fail"
+                        or (ver_res.execution_mode == "simulated" and not is_intentional_offline)
+                        else "completed"
+                    ),
                     detail=(
-                        "Verifier skipped (simulation mode)"
+                        (
+                            "Second check skipped (built-in engine)"
+                            if is_intentional_offline
+                            else "Second check unavailable (AI busy)"
+                        )
                         if ver_res.execution_mode == "simulated"
                         else f"{ver_res.verdict.upper()}: {ver_res.issues} (score={ver_res.score:.2f})"
                     ),
                 )
 
             if ver_res.execution_mode == "simulated":
+                is_intentional_offline = bool(
+                    request.force_simulation
+                    or ver_res.fallback_reason
+                    in {
+                        "Forced simulation requested",
+                        "GEMINI_API_KEY not configured; running deterministic simulation",
+                    }
+                )
                 _record_step_fallback("Second check", ver_res.fallback_reason)
-                verifier_mode = "skipped_offline"
-                verifier_verdict = "Simulated verifier: no real check was performed."
+                verifier_mode = "skipped_offline" if is_intentional_offline else "failed"
+                verifier_verdict = (
+                    "Verification runs only with the live AI."
+                    if is_intentional_offline
+                    else None
+                )
                 verified = False
             else:
                 had_live_step = True
@@ -1157,6 +1264,8 @@ def iter_inference(
         execution_mode = "simulated"
 
     answer_completeness = "partial" if _is_partial_answer(answer) else "complete"
+    if current_route == "high_risk" and verifier_mode != "live":
+        confidence = min(confidence, 0.80)
     if answer_completeness == "partial":
         confidence = min(confidence, 0.70)
 

@@ -307,6 +307,32 @@ def _best_rule_for_part(
     return item, title, doc_id, score, src
 
 
+def retrieve_conflicting_parts(query: str) -> list[tuple[str, Any]]:
+    """Return per-part (clause_text, source_chunk) matches for conflicting-conditions queries."""
+    split_match = _CONTRAST_SPLIT_RE.search(query)
+    if not split_match:
+        return []
+
+    part1 = query[: split_match.start()].strip(" ,;:-?!")
+    part2 = query[split_match.end() :].strip(" ,;:-?!")
+
+    m1 = _best_rule_for_part(part1) if part1 else None
+    m2 = _best_rule_for_part(part2) if part2 else None
+
+    if m1 is not None and m2 is not None and m1[0] == m2[0]:
+        if m1[3] >= m2[3]:
+            m2 = _best_rule_for_part(part2, exclude_item=m1[0])
+        else:
+            m1 = _best_rule_for_part(part1, exclude_item=m2[0])
+
+    parts: list[tuple[str, Any]] = []
+    if part1 and m1 is not None:
+        parts.append((part1, m1[4]))
+    if part2 and m2 is not None:
+        parts.append((part2, m2[4]))
+    return parts
+
+
 def answer_conflicting_conditions(query: str) -> tuple[str, list[Any]]:
     """Split a conflicting-conditions query and answer each part from retrieved docs."""
     split_match = _CONTRAST_SPLIT_RE.search(query)

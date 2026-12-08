@@ -80,7 +80,7 @@ def _mark_model_404(model_id: str, exc: Exception) -> None:
 _TIER_MAX_OUTPUT_TOKENS: dict[TierName, int] = {
     "fast": 500,
     "moderate": 700,
-    "complex": 1500,
+    "complex": 2048,
     "verifier": 150,
 }
 
@@ -110,6 +110,28 @@ _HIGH_RISK_CONFIDENCE_KEYWORDS = (
     "security",
     "compliance",
 )
+
+
+def _finish_reason_is_max_tokens(response: Any) -> bool:
+    candidates = getattr(response, "candidates", None) or []
+    if not candidates:
+        return False
+    reason = getattr(candidates[0], "finish_reason", None)
+    if reason is None:
+        return False
+    return str(reason).upper().endswith("MAX_TOKENS")
+
+
+def _trim_on_max_tokens(text: str) -> str:
+    stripped = text.strip()
+    matches = list(re.finditer(r"[.!?](?:[\"'”)\]]+)?(?=\s|$)", stripped))
+    if matches:
+        trimmed = stripped[: matches[-1].end()].rstrip()
+        return f"{trimmed} (Answer shortened.)"
+    if " " in stripped:
+        trimmed = stripped.rsplit(" ", 1)[0].rstrip(" ,;:-")
+        return f"{trimmed}. (Answer shortened.)"
+    return f"{stripped}. (Answer shortened.)"
 
 
 def _build_gen_config(
@@ -604,6 +626,8 @@ class LLMClient:
         text = (getattr(response, "text", None) or "").strip()
         if not text:
             raise ValueError("Empty response from Gemini API")
+        if response_schema is None and _finish_reason_is_max_tokens(response):
+            text = _trim_on_max_tokens(text)
 
         usage = getattr(response, "usage_metadata", None)
         prompt_tokens = int(
@@ -1030,7 +1054,7 @@ class LLMClient:
         if "2+2" in lower or "2 + 2" in lower:
             return "4."
         if tier == "verifier":
-            return "Simulated verifier: no real check was performed."
+            return "Verification runs only with the live AI."
         return "Offline mode: no live model call was made."
 
     def verify(
