@@ -36,8 +36,8 @@ except ImportError:  # pragma: no cover - handled gracefully in fallback
 
 logger = logging.getLogger(__name__)
 
-_RETRYABLE_CODES = {429, 403, 404, 500, 503}
-_TRANSIENT_CODES = {429, 500, 503}
+_RETRYABLE_CODES = {429, 403, 404, 500, 503, 504}
+_TRANSIENT_CODES = {429, 500, 503, 504}
 _MODEL_404_COOLDOWN_S = 600.0
 _MODEL_404_UNTIL: dict[str, float] = {}
 _TRANSIENT_RETRY_SLEEP_S = 1.5
@@ -86,9 +86,9 @@ _TIER_MAX_OUTPUT_TOKENS: dict[TierName, int] = {
 
 _TIER_TIMEOUT_S: dict[TierName, float] = {
     "fast": 15.0,
-    "moderate": 20.0,
-    "complex": 40.0,
-    "verifier": 15.0,
+    "moderate": 25.0,
+    "complex": 45.0,
+    "verifier": 30.0,
 }
 
 _HEDGING_PHRASES = (
@@ -170,6 +170,7 @@ def _is_transient_error(exc: Exception) -> bool:
     return (
         "timeout" in lower
         or "timed out" in lower
+        or "deadline_exceeded" in lower
         or "resource_exhausted" in lower
         or "quota" in lower
         or "unavailable" in lower
@@ -181,6 +182,21 @@ def _is_retryable_status(exc: Exception) -> bool:
     if code in _RETRYABLE_CODES:
         return True
     return _is_transient_error(exc)
+
+
+def _outcome_label(exc: Exception) -> str:
+    lower = str(exc).lower()
+    if (
+        isinstance(exc, (TimeoutError, FuturesTimeoutError))
+        or "timeout" in lower
+        or "timed out" in lower
+        or "deadline_exceeded" in lower
+    ):
+        return "timeout"
+    code = _extract_error_code(exc)
+    if code is not None:
+        return str(code)
+    return type(exc).__name__
 
 
 def _format_fallback_reason(
@@ -284,22 +300,47 @@ class VerifierResult:
 class LLMClient:
     """Dual-mode Gemini client that never crashes when API key is missing or fails."""
 
-    def _build_client(self):
+    def _build_client(self, timeout_ms: int | None = None):
         if genai is None:
             return None
-        timeout_ms = max(1000, int(settings.llm_timeout_s * 1000))
+        resolved_ms = (
+            max(1000, int(timeout_ms))
+            if timeout_ms is not None
+            else max(1000, int(settings.llm_timeout_s * 1000))
+        )
         if genai_types is not None and hasattr(genai_types, "HttpOptions"):
             return genai.Client(
                 api_key=settings.gemini_api_key,
-                http_options=genai_types.HttpOptions(timeout=timeout_ms),
+                http_options=genai_types.HttpOptions(timeout=resolved_ms),
             )
         return genai.Client(api_key=settings.gemini_api_key)
 
+    def _client_for(self, timeout_s: float):
+        if not hasattr(self, "_clients_by_timeout_ms"):
+            self._clients_by_timeout_ms = {}
+        # Respect test-injected mock clients while using per-timeout genai.Client in live mode.
+        if self._client is not None and (
+            genai is None or not isinstance(self._client, genai.Client)
+        ):
+            return self._client
+        timeout_ms = max(1000, int(round(timeout_s * 1000)))
+        cached = self._clients_by_timeout_ms.get(timeout_ms)
+        if cached is not None:
+            return cached
+        client = self._build_client(timeout_ms=timeout_ms)
+        if client is not None:
+            self._clients_by_timeout_ms[timeout_ms] = client
+        return client
+
     def __init__(self) -> None:
         self._client = None
+        self._clients_by_timeout_ms: dict[int, Any] = {}
         if settings.gemini_configured and genai is not None:
             try:
-                self._client = self._build_client()
+                default_ms = max(1000, int(round(settings.llm_timeout_s * 1000)))
+                self._client = self._build_client(timeout_ms=default_ms)
+                if self._client is not None:
+                    self._clients_by_timeout_ms[default_ms] = self._client
             except Exception:
                 self._client = None
 
@@ -513,11 +554,12 @@ class LLMClient:
     def _call_with_timeout(
         self, gen_kwargs: dict[str, Any], timeout_s: float | None = None
     ) -> Any:
-        assert self._client is not None
-        effective_timeout = timeout_s if timeout_s is not None else settings.llm_timeout_s
-        with ThreadPoolExecutor(max_workers=1) as pool:
-            fut = pool.submit(self._client.models.generate_content, **gen_kwargs)
-            return fut.result(timeout=effective_timeout)
+        effective_timeout = (
+            timeout_s if timeout_s is not None else settings.llm_timeout_s
+        )
+        client = self._client_for(effective_timeout)
+        assert client is not None
+        return client.models.generate_content(**gen_kwargs)
 
     def _call_live_single(
         self,
@@ -539,10 +581,26 @@ class LLMClient:
         cfg = _build_gen_config(tier, response_schema=response_schema)
         if cfg is not None:
             gen_kwargs["config"] = cfg
-        response = self._call_with_timeout(
-            gen_kwargs, timeout_s=_TIER_TIMEOUT_S.get(tier, settings.llm_timeout_s)
-        )
+        timeout_s = _TIER_TIMEOUT_S.get(tier, settings.llm_timeout_s)
+        try:
+            response = self._call_with_timeout(gen_kwargs, timeout_s=timeout_s)
+        except Exception as exc:
+            elapsed_ms = (time.perf_counter() - start) * 1000.0
+            logger.info(
+                "Gemini call tier=%s model=%s elapsed_ms=%.1f outcome=%s",
+                tier,
+                model_id,
+                elapsed_ms,
+                _outcome_label(exc),
+            )
+            raise
         elapsed_ms = (time.perf_counter() - start) * 1000.0
+        logger.info(
+            "Gemini call tier=%s model=%s elapsed_ms=%.1f outcome=ok",
+            tier,
+            model_id,
+            elapsed_ms,
+        )
         text = (getattr(response, "text", None) or "").strip()
         if not text:
             raise ValueError("Empty response from Gemini API")
@@ -729,9 +787,13 @@ class LLMClient:
             else {"temperature": 0.7}
         )
 
+        timeout_s = _TIER_TIMEOUT_S.get(tier, settings.llm_timeout_s)
+
         def _sample_once() -> tuple[str, int, int, float]:
             start = time.perf_counter()
-            response = self._client.models.generate_content(  # type: ignore[union-attr]
+            client = self._client_for(timeout_s)
+            assert client is not None
+            response = client.models.generate_content(
                 model=active_model,
                 contents=full_prompt,
                 config=config,
@@ -751,11 +813,14 @@ class LLMClient:
             )
             return text, p_tok, c_tok, elapsed_ms
 
-        with ThreadPoolExecutor(max_workers=2) as pool:
+        pool = ThreadPoolExecutor(max_workers=2)
+        try:
             f1 = pool.submit(_sample_once)
             f2 = pool.submit(_sample_once)
-            t1, p1, c1, l1 = f1.result(timeout=settings.llm_timeout_s)
-            t2, p2, c2, l2 = f2.result(timeout=settings.llm_timeout_s)
+            t1, p1, c1, l1 = f1.result(timeout=timeout_s)
+            t2, p2, c2, l2 = f2.result(timeout=timeout_s)
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)
 
         agreement = self._compute_agreement(t1, t2)
         confidence = round(0.5 + 0.45 * agreement, 3)
@@ -1026,6 +1091,11 @@ class LLMClient:
                     or max(16, len(raw_text.split()) * 2)
                 )
                 _record_live_success()
+                logger.info(
+                    "Gemini call tier=verifier model=%s elapsed_ms=%.1f outcome=ok",
+                    spec_model_id,
+                    elapsed_ms,
+                )
                 return VerifierResult(
                     verdict=verdict,
                     score=score,
@@ -1041,6 +1111,13 @@ class LLMClient:
                     fallback_reason=None,
                 )
             except Exception as exc:
+                elapsed_ms = (time.perf_counter() - start) * 1000.0
+                logger.info(
+                    "Gemini call tier=verifier model=%s elapsed_ms=%.1f outcome=%s",
+                    spec_model_id,
+                    elapsed_ms,
+                    _outcome_label(exc),
+                )
                 logger.warning(
                     "Gemini verifier failed model=%s status_code=%s error=%s",
                     spec_model_id,

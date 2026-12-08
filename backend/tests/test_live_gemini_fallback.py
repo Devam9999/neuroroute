@@ -453,3 +453,113 @@ def test_verifier_reason_containing_tool_context_is_sanitized() -> None:
     assert "tool" not in reason.lower()
     assert "context" not in reason.lower()
     assert reason == "The answer is consistent with the question and sources."
+
+
+def test_client_for_caches_per_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    created: list[int] = []
+
+    class FakeGenaiClient:
+        def __init__(self, *, api_key: str, http_options=None) -> None:
+            self.api_key = api_key
+            self.timeout_ms = getattr(http_options, "timeout", None)
+            created.append(self.timeout_ms)
+
+    monkeypatch.setattr(llm_client_mod.genai, "Client", FakeGenaiClient)
+    monkeypatch.setattr(
+        llm_client_mod,
+        "settings",
+        replace(settings, gemini_api_key="test-key", force_simulation=False),
+    )
+    client = llm_client_mod.LLMClient()
+    c15 = client._client_for(15)
+    c45_a = client._client_for(45)
+    c45_b = client._client_for(45)
+
+    assert c15 is not c45_a
+    assert c45_a is c45_b
+    assert c15.timeout_ms == 15000
+    assert c45_a.timeout_ms == 45000
+
+
+def test_timeout_does_not_block_past_sdk_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import time as real_time
+
+    class FakeGenaiClient:
+        def __init__(self, *, api_key: str, http_options=None) -> None:
+            self.timeout_s = getattr(http_options, "timeout", 20000) / 1000.0
+            self.models = SimpleNamespace(generate_content=self._gen)
+
+        def _gen(self, **_kwargs):
+            sleep_for = 2.0
+            if self.timeout_s < sleep_for:
+                real_time.sleep(self.timeout_s)
+                raise TimeoutError("SDK HTTP timeout")
+            real_time.sleep(sleep_for)
+            return _fake_response("Too slow")
+
+    monkeypatch.setattr(llm_client_mod.genai, "Client", FakeGenaiClient)
+    monkeypatch.setattr(
+        llm_client_mod,
+        "settings",
+        replace(settings, gemini_api_key="test-key", force_simulation=False),
+    )
+
+    client = llm_client_mod.LLMClient()
+    t0 = real_time.perf_counter()
+    with pytest.raises(TimeoutError, match="SDK HTTP timeout"):
+        client._call_with_timeout(
+            {"model": "gemini-3.5-flash-lite", "contents": "Quick check"},
+            timeout_s=1.0,
+        )
+    elapsed = real_time.perf_counter() - t0
+
+    assert elapsed < 1.5
+
+
+def test_complex_and_verifier_use_tier_timeouts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen_timeouts: list[float] = []
+
+    class FakeGenaiClient:
+        def __init__(self, *, api_key: str, http_options=None) -> None:
+            self.timeout_s = getattr(http_options, "timeout", 0) / 1000.0
+            self.models = SimpleNamespace(generate_content=self._gen)
+
+        def _gen(self, *, contents, **_kwargs):
+            seen_timeouts.append(self.timeout_s)
+            if "strict verification auditor" in str(contents).lower():
+                return _fake_response('{"verdict":"pass","reason":"Looks good."}')
+            return _fake_response("Complex answer.")
+
+    monkeypatch.setattr(llm_client_mod.genai, "Client", FakeGenaiClient)
+    monkeypatch.setattr(
+        llm_client_mod,
+        "settings",
+        replace(
+            settings,
+            gemini_api_key="test-key",
+            force_simulation=False,
+            confidence_method="heuristic",
+        ),
+    )
+
+    client = llm_client_mod.LLMClient()
+    gen_res = client.generate(
+        prompt="Analyze complex trade-offs.",
+        tier="complex",
+        force_simulation=False,
+        simulate_delay=False,
+    )
+    ver_res = client.verify(
+        query="Analyze complex trade-offs.",
+        answer="Complex answer.",
+        force_simulation=False,
+        simulate_delay=False,
+    )
+
+    assert gen_res.execution_mode == "live"
+    assert ver_res.execution_mode == "live"
+    assert seen_timeouts == [45.0, 30.0]
