@@ -8,9 +8,12 @@
 | :--- | :--- |
 | **Live app** | https://neuroroute-virid.vercel.app |
 | **Backend API** | https://neuroroute-8u3o.onrender.com (health: `/api/health`, API docs: `/docs`) |
-| **Team** | _add team member names here_ |
+| **Built by** | Solo participant: _your name_ |
+| **Demo video** | _add link (2-3 min)_ |
 
 > The backend runs on Render's free tier and sleeps when idle. The first question after a pause can take 30-60 seconds while it wakes up. After that, answers are fast.
+
+![NeuroRoute dashboard](docs/screenshots/dashboard.png)
 
 ---
 
@@ -89,6 +92,22 @@ Measured with the built-in 21-question benchmark (`POST /api/benchmark`): simple
 - **Never crashes in a demo**: if the AI API times out or hits its quota, NeuroRoute falls back to a built-in answer engine and says so.
 - **Learns over time**: if a category of questions keeps getting passed up, it starts those questions on the stronger route directly.
 - **Two views**: Simple view in plain language for anyone, Engineer view with all the internals.
+
+---
+
+## How NeuroRoute meets the SNH-AI-02 brief
+
+| Challenge requirement | Where it is in NeuroRoute |
+| :--- | :--- |
+| Estimate complexity and risk of each query | `backend/estimator.py` (+ learned router `learned_router.py`); shown as the first step of every trace |
+| At least 3 distinct execution pathways | Quick answer / Look it up / Careful analysis (`backend/router.py`) |
+| Tool use inside a pathway | Safe calculator (`backend/sandbox.py`) and document search (`backend/rag.py`) |
+| Confidence estimate on every answer | `confidence` field on every response; live rule in `backend/llm_client.py` |
+| Automatic escalation when confidence is low | Pass-up below 0.75, max 2 hops, reason shown in the UI |
+| Verification of risky answers | Second check on the Careful route, with honest "Not checked" labels when it can't run |
+| Self-optimization over time | Per-category thresholds that adapt from past escalations (`backend/policy.py`) |
+| Measured cost / latency vs. a fixed heavy pipeline | Per-request baseline comparison and the 21-question benchmark |
+| Observable, demo-able system | Next.js dashboard with step-by-step pathway, trace inspector and telemetry |
 
 ---
 
@@ -188,6 +207,30 @@ All settings: `backend/config.py` and `backend/.env.example`.
 
 ---
 
+## Scalability and feasibility
+
+- **Cost scales with difficulty, not volume.** Most real traffic is simple; those questions use the cheapest model, so cost per 1,000 questions drops as the share of easy questions rises.
+- **Stateless request path.** Each request carries everything it needs; the only shared state is SQLite (traces, cache, policy). Moving to Postgres + Redis is a storage swap, not a redesign.
+- **Provider-agnostic.** Model IDs are settings, and `backend/providers/` already has a registry with Gemini, OpenAI-compatible (Ollama / vLLM) and built-in providers.
+- **Cache first.** Repeated and near-duplicate questions are answered from the cache at zero model cost.
+- **Runs on free tiers today** (Render + Vercel + Gemini free tier), so it is cheap to pilot inside a company.
+
+## Scalability and feasibility
+
+What changes to run this for a real company:
+
+| Today (hackathon) | At scale |
+| :--- | :--- |
+| SQLite on one server | Postgres for traces, Redis for the cache and rate limits |
+| TF-IDF over a few documents | Vector database (e.g. pgvector) for thousands of documents |
+| One backend instance | Stateless FastAPI behind a load balancer (all state lives in the database) |
+| Gemini only, plus built-in engine | Provider registry already in `backend/providers/` (Gemini, OpenAI-compatible such as Ollama / vLLM, built-in) |
+| Free-tier quotas | Paid API tier; routing itself lowers the bill because most questions take the cheap route |
+
+The routing layer sits in front of any model, so a company can adopt it without changing the models it already uses.
+
+---
+
 ## Known limitations (honest)
 
 - **Free-tier AI limits.** Gemini's free tier has per-model quotas. When a model runs out, NeuroRoute moves to the next model or the built-in engine and labels the answer accordingly.
@@ -202,6 +245,23 @@ All settings: `backend/config.py` and `backend/.env.example`.
 - More providers in the fallback chain (e.g. an open-source model) so quota limits never reach the user.
 - Vector search for larger document sets.
 - Per-company dashboards and admin controls for thresholds.
+
+---
+
+## Third-party technologies and AI disclosure
+
+As required by the SNH'26 rules, everything not written by me:
+
+| Used | For | License / terms |
+| :--- | :--- | :--- |
+| Google Gemini API (`gemini-3.5-flash-lite`, `gemini-3.5-flash`) | Generating and checking answers | Google AI terms |
+| FastAPI, Pydantic, Uvicorn, slowapi | Backend web server and validation | MIT / BSD |
+| scikit-learn, NumPy, joblib | Learned router, TF-IDF search | BSD |
+| Next.js, React, Tailwind CSS, lucide-react, react-markdown | Frontend | MIT / ISC |
+| Render, Vercel | Hosting | Free tiers |
+| AI coding assistants | Help writing and reviewing code and docs | The design, routing logic and every decision here were mine, and I can explain any part of the code. |
+
+The sample company documents in `backend/data/docs/` are fictional and written for this project. No external datasets were used.
 
 ---
 
