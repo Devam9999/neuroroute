@@ -1,276 +1,340 @@
-# NeuroRoute
+<p align="center">
+  <img src="docs/assets/branding/wordmark.svg" alt="NeuroRoute — adaptive AI inference: route, reason, verify" width="900" />
+</p>
 
-**Ask any question. NeuroRoute picks the cheapest way to answer it well, and checks itself when it isn't sure.**
+<h1 align="center">A different computational path for every question.</h1>
 
-> SpectoV National Hackathon (SNH'26) - AI Track - Challenge **SNH-AI-02: Self-Optimizing AI Inference Architecture**
+<p align="center">Start with the right level of effort. Retrieve evidence when needed. Calculate precisely. Escalate when unsure.</p>
 
-| | |
-| :--- | :--- |
-| **Live app** | https://neuroroute-virid.vercel.app |
-| **Backend API** | https://neuroroute-8u3o.onrender.com (health: `/api/health`, API docs: `/docs`) |
-| **Built by** | Solo participant: _your name_ |
-| **Demo video** | _add link (2-3 min)_ |
+<p align="center">
+  <img alt="Next.js 15" src="https://img.shields.io/badge/Next.js-15-18181b?logo=nextdotjs" />
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-typed-3178c6?logo=typescript&amp;logoColor=white" />
+  <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-Python-05998b?logo=fastapi&amp;logoColor=white" />
+  <img alt="SQLite" src="https://img.shields.io/badge/SQLite-local-38bdf8?logo=sqlite&amp;logoColor=white" />
+</p>
 
-> The backend runs on Render's free tier and sleeps when idle. The first question after a pause can take 30-60 seconds while it wakes up. After that, answers are fast.
+<p align="center">
+  <a href="https://neuroroute-virid.vercel.app"><strong>Open the demo</strong></a> ·
+  <a href="https://github.com/Devam9999/neuroroute">Source code</a> ·
+  <a href="docs/DEVELOPER_SETUP.md">Developer setup</a> ·
+  <a href="docs/VALIDATION.md">Validation notes</a>
+</p>
 
-![NeuroRoute dashboard](docs/screenshots/dashboard.png)
+![NeuroRoute dashboard with input presets, budget control and execution pathway](docs/assets/screenshots/01-dashboard.png)
 
----
+## Overview
 
-## The problem
+NeuroRoute is an observable inference router for text-based AI applications. A simple fact can take a fast path; a company-policy question can retrieve local documents; a calculation or ambiguous request can use a calculator and a stronger reasoning/verification sequence.
 
-Most AI apps send every question to one big model:
+Built for engineers exploring adaptive AI and internal knowledge assistants, it makes the decision visible: the selected route, confidence, sources, tool results, fallback status and estimated resource use travel with the answer. The central idea is **choosing the processing sequence**, beyond choosing a model.
 
-```text
-Question -> Big expensive model -> Answer
+## Live demo
+
+**[Launch NeuroRoute](https://neuroroute-virid.vercel.app)** — no end-user login is implemented. Select **A simple fact**, **A company-rule question**, **A money calculation**, or **A vague question**, then click **Ask**. Switch to **Engineer** for the full trace.
+
+The frontend and backend health endpoint were reachable during validation on 8 December 2026, after an initial backend timeout. The landing page showed a server-waking state. Public live inference was not exercised; screenshots below come from a verified local production build in **simulated** mode. A health response with a configured key does not prove a model call succeeded. If the public backend is unavailable, follow the [local setup](docs/DEVELOPER_SETUP.md).
+
+## Contents
+
+- [Problem statement](#problem-statement)
+- [Proposed solution](#proposed-solution)
+- [Key features](#key-features)
+- [Application showcase](#application-showcase)
+- [How NeuroRoute works](#how-neuroroute-works)
+- [System architecture](#system-architecture)
+- [Algorithms and technical innovation](#algorithms-and-technical-innovation)
+- [Technology stack](#technology-stack)
+- [Data and API architecture](#data-and-api-architecture)
+- [Security and privacy](#security-and-privacy)
+- [Results and validation](#results-and-validation)
+- [Potential impact](#potential-impact)
+- [Getting started](#getting-started)
+- [Deployment](#deployment)
+- [Project structure](#project-structure)
+- [Limitations and roadmap](#limitations-and-roadmap)
+- [Hackathon information](#hackathon-information)
+- [Author and acknowledgments](#author-and-acknowledgments)
+
+## Problem statement
+
+A fixed inference pipeline applies the same model sequence to inputs with different needs. An easy fact may incur unnecessary computation; a conflicting policy question may need retrieval and a second check that a single model call cannot provide.
+
+The official [SNH-AI-02 challenge](https://snh.hiringspectov.com/tracks/ai/) asks for adaptive computational pathways, confidence checking, escalation and cost/latency comparison. NeuroRoute implements a text-only interpretation of that brief. It does not implement vision or audio processing.
+
+## Proposed solution
+
+| Path | When selected | Components |
+|---|---|---|
+| **Quick answer** · `fast` | Simple factual or supported arithmetic questions | Fast model or built-in answer engine; calculator can run before any route |
+| **Look it up** · `moderate` | Questions matching company documents | Local retrieval + moderate model or document answer engine |
+| **Careful analysis** · `high_risk` | Complex, numeric or escalated questions | Optional retrieval + complex model + verifier path |
+
+The default confidence gate is **0.75**, with up to **two route upgrades**. Ambiguity and schema failures can also trigger upgrades. A projected budget cap can stop escalation, and the final tier can return an explicitly uncertain answer.
+
+## Key features
+
+- **Evidence where it matters.** Local policy retrieval returns the source file and relevant snippets.
+- **Exact supported calculations.** A restricted AST evaluator handles arithmetic and common financial wording.
+- **Confidence-driven escalation.** Weaker routes can hand off to stronger processing, with a reason in the trace.
+- **Visible fallback.** `live`, `simulated` and `mixed` modes distinguish external generation from the built-in engine. Offline verifier checks are labeled as skipped.
+- **Adaptive starting routes.** Recent category escalation history can promote future queries; an optional logistic regression classifier can learn route labels from stored traces.
+- **Repeat-query cache.** Exact and guarded similarity lookups reuse answers with zero reported model tokens/cost on a cache hit.
+- **Inspectable execution.** Completed steps stream to a pathway view; Engineer mode exposes tokens, estimated cost, confidence, sources and comparison basis.
+- **Useful controls.** Budget preference, escalation caps, session context, JSON-schema output, feedback, document upload and trace export are implemented.
+
+## Application showcase
+
+All captures below are genuine local screenshots. **The built-in engine is visible; no external model was called.** [Asset provenance and additional mobile/document captures](docs/ASSET_INDEX.md).
+
+<details open>
+<summary><strong>1 · Fast answers with a visible route</strong></summary>
+
+![Fast factual answer and its completed computational pathway](docs/assets/screenshots/02-fast.png)
+
+The France preset returns Paris through the fast route. Confidence and resource figures remain visible.
+</details>
+
+<details>
+<summary><strong>2 · Answers grounded in company documents</strong></summary>
+
+![Leave carryover answer with local policy citations](docs/assets/screenshots/03-retrieval.png)
+
+The leave question retrieves the sample policy and cites the five-day carryover rule.
+</details>
+
+<details>
+<summary><strong>3 · Calculator-backed compound growth</strong></summary>
+
+![Compound growth answer with exact AST calculator output and offline verification label](docs/assets/screenshots/04-calculator.png)
+
+₹10,000 at 8% for five years produces **14693.280768**. The screen also states that the live second check did not run.
+</details>
+
+<details>
+<summary><strong>4 · Escalation for conflicting conditions</strong></summary>
+
+![Refund conflict showing route escalation and a partially answered result](docs/assets/screenshots/05-escalation.png)
+
+A late cancellation combined with a faulty product upgrades processing and identifies what the documents do not settle.
+</details>
+
+<details>
+<summary><strong>5 · Engineer view and execution evidence</strong></summary>
+
+![Engineer view exposing route, confidence and step details](docs/assets/screenshots/06-engineer.png)
+
+Inspect the component sequence and mode instead of relying on the answer alone.
+</details>
+
+<details>
+<summary><strong>6 · Reproducible benchmark checks</strong></summary>
+
+![Simulated 21-query benchmark results and fixed-pipeline comparison](docs/assets/screenshots/08-benchmark.png)
+
+The benchmark shows the cases and comparison basis, including escalation overhead. Its check pass rate is not general model accuracy.
+</details>
+
+## How NeuroRoute works
+
+```mermaid
+flowchart LR
+    Q[Question] --> E[Estimate and plan]
+    E --> F[Fast]
+    E --> R[Retrieve and answer]
+    E --> H[Reason and verify]
+    F --> G{Confidence gate}
+    R --> G
+    G -->|upgrade if allowed| H
+    G -->|sufficient or capped| O[Answer and trace]
+    H --> O
 ```
 
-So "What is the capital of France?" costs as much and takes as long as a tricky refund dispute. Meanwhile, the risky questions get **no extra checking**: the same single pass, returned as if it were certain.
+This is a simplified path view; the [complete workflow](docs/assets/diagrams/02-workflow.svg) includes cache exits, policy decisions and intermediate upgrades. Retrieval and tool outputs are supplied as context. The high-risk path can retry once after a failed verifier assessment. Both synchronous JSON and SSE use the same inference generator. SSE provides completed-step events and answer chunks; answer text chunks are emitted after the final answer has been constructed.
 
-## What NeuroRoute does
+## System architecture
 
-It treats each question differently:
+![Implemented NeuroRoute system architecture](docs/assets/diagrams/01-system.svg)
 
-```text
-Question -> How hard / how risky? -> Pick a route -> Answer -> Sure enough? --no--> Try a stronger route
-                                                                  | yes
-                                                                  v
-                                                     (risky?) Second check -> Answer
-```
+The browser calls the **Next.js `/backend` proxy**. It rewrites requests to **FastAPI**, which coordinates routing, document retrieval, the calculator, optional external models and SQLite persistence. The built-in engine supports no-key demonstrations and provider failures. This is a modular backend application with local state; there is no queue or external vector database.
 
-| Route (UI name) | Used for | What it does |
-| :--- | :--- | :--- |
-| **Quick answer** (`fast`) | Simple facts, small arithmetic | Small, fast model. No extra steps. |
-| **Look it up** (`moderate`) | Questions about company rules | Searches the company documents first, then answers **only** from them and cites the file. |
-| **Careful analysis** (`high_risk`) | Money, legal, or conflicting conditions | Calculator for exact numbers, stronger reasoning, then a **second check** by a separate model call. |
+[Eight architecture, workflow, data, security and deployment diagrams](docs/ASSET_INDEX.md#diagrams) are available as editable Mermaid plus SVG/PNG exports.
 
-If an answer's confidence is below **75%**, NeuroRoute **passes it up** to the next route automatically (at most 2 hops, so it always finishes).
+## Algorithms and technical innovation
 
----
+**Interpretable routing.** Fixed weights score length, domain keywords, analytical/numeric signals and conflicting conditions. Budget preference shifts the score by `0.42 × (preference − 0.5)`. Initial cutoffs are 0.36 and 0.68; document relevance, a trained router and learned policy can revise the choice. Risk and complexity currently share the same score.
 
-## Try it in 2 minutes (for judges)
+**Lightweight retrieval.** Three-line document chunks use TF-IDF cosine similarity plus unique-token overlap: `score = min(0.99, 0.7 × cosine + 0.3 × overlap)`. Citations require a default score of 0.25. There is no document embedding service or vector database in this retrieval path.
 
-1. Open the live app (wait for the first load if the backend is waking up).
-2. Click the four example buttons in order and watch the route change:
+**Tool-backed math.** Supported compound growth translates to `P × (1 + r/100)^n`; the AST interpreter evaluates it without arbitrary Python execution. It allows selected arithmetic/statistics operations, rejects imports/attributes and bounds sequences, integers and powers.
 
-| Example | What you should see |
-| :--- | :--- |
-| **A simple fact**: "What is the capital of France?" | Quick answer, about a second, a fraction of the big-model cost. |
-| **A company-rule question**: leave carry-over | Look it up, cites `leave_policy.md`. |
-| **Money math**: ₹10,000 at 8% for 5 years | Careful analysis, exact number from the calculator, second check shown. |
-| **A vague, tricky question**: late refund for a faulty product | First attempt is not sure enough, so it is **passed up**. The answer uses `refund_rules.md` and says which part the rules don't cover. |
-
-3. Click **Catch a made-up answer** to see the hallucination check.
-4. Switch from **Simple** to **Engineer** view to see confidence scores, tokens, cost per step and the full trace.
-5. Ask the same question twice: the second answer comes from the cache at zero cost.
-
----
-
-## Results
-
-Measured with the built-in 21-question benchmark (`POST /api/benchmark`): simple facts, company-rule questions, money/math questions and deliberately vague questions that should be passed up.
-
-| Metric | Result |
-| :--- | :--- |
-| Benchmark accuracy | **100%** (21 / 21) |
-| Cost vs. sending everything to the big model + checker | **about 47% lower** |
-| Simple fact, live ("capital of Gujarat") | Quick answer, ~1.2 s, ~83% cheaper than the big-model pipeline |
-
-**How to read these numbers honestly:**
-- The benchmark runs in the deterministic built-in mode so it gives the same result every time. Cost is computed from token counts and per-model prices in `backend/pricing.py`.
-- The "vs. big model" comparison is labelled in the app as **measured** (we actually ran the same question on the heavy route) or **estimated** (modelled from prices). It is never presented as measured when it wasn't.
-- On the public demo, all routes may run on `gemini-3.5-flash-lite` because of free-tier API limits. Cost figures assume the production setup, where moderate and careful questions use a larger model.
-
----
-
-## What makes it different
-
-- **Confidence-gated escalation**: cheap first, stronger only when needed, with the reason shown ("Quick answer was 63% sure (needs 75%), so it went to Look it up").
-- **Answers grounded in company documents**: the Look-it-up and Careful routes answer only from the uploaded documents and say clearly when a part isn't covered, instead of inventing general legal advice.
-- **Exact math, not guessed math**: numbers go through a locked-down calculator (Python `ast` allow-list, no file, network or OS access), not the model.
-- **Honest labelling**: every answer shows where it came from (live AI, built-in engine, or cache) and whether the second check actually ran. If the AI is busy, it says "Not checked (AI busy)" instead of pretending.
-- **Never crashes in a demo**: if the AI API times out or hits its quota, NeuroRoute falls back to a built-in answer engine and says so.
-- **Learns over time**: if a category of questions keeps getting passed up, it starts those questions on the stronger route directly.
-- **Two views**: Simple view in plain language for anyone, Engineer view with all the internals.
-
----
-
-## How NeuroRoute meets the SNH-AI-02 brief
-
-| Challenge requirement | Where it is in NeuroRoute |
-| :--- | :--- |
-| Estimate complexity and risk of each query | `backend/estimator.py` (+ learned router `learned_router.py`); shown as the first step of every trace |
-| At least 3 distinct execution pathways | Quick answer / Look it up / Careful analysis (`backend/router.py`) |
-| Tool use inside a pathway | Safe calculator (`backend/sandbox.py`) and document search (`backend/rag.py`) |
-| Confidence estimate on every answer | `confidence` field on every response; live rule in `backend/llm_client.py` |
-| Automatic escalation when confidence is low | Pass-up below 0.75, max 2 hops, reason shown in the UI |
-| Verification of risky answers | Second check on the Careful route, with honest "Not checked" labels when it can't run |
-| Self-optimization over time | Per-category thresholds that adapt from past escalations (`backend/policy.py`) |
-| Measured cost / latency vs. a fixed heavy pipeline | Per-request baseline comparison and the 21-question benchmark |
-| Observable, demo-able system | Next.js dashboard with step-by-step pathway, trace inspector and telemetry |
-
----
-
-## Architecture
+**Adaptation from outcomes.** A recent escalation moving average adjusts category promotion thresholds. An optional scikit-learn logistic regression classifier uses a 256-value hash vector plus five structural features to predict routes from trace labels. This trains a small router, not a language model.
 
 ```text
-Next.js dashboard (Vercel)
-        |
-        v
-FastAPI backend (Render)
-  1. Cache check            database.py  (exact + similar-question cache, SQLite)
-  2. Difficulty + risk      estimator.py (+ optional learned router)
-  3. Learned policy         policy.py    (per-category thresholds)
-  4. Calculator             sandbox.py   (safe AST evaluator)
-  5. Document search        rag.py       (TF-IDF over backend/data/docs)
-  6. Model call             llm_client.py (Gemini, per-route timeouts, fallback)
-  7. Confidence gate        router.py    (pass up if < 0.75, max 2 hops)
-  8. Second check           llm_client.py (verifier, careful route only)
-  9. Trace + cost           database.py, pricing.py
+check cache → estimate and plan → run selected components
+while weaker route needs escalation and fewer than two upgrades:
+    check projected budget → upgrade and run
+finalize provenance and comparison → store trace
 ```
 
-| Part | Tech |
-| :--- | :--- |
-| Backend | Python, FastAPI, Pydantic, SQLite, scikit-learn, slowapi |
-| AI | Google Gemini (`gemini-3.5-flash-lite`, `gemini-3.5-flash`) via `google-genai` |
-| Frontend | Next.js 15, TypeScript, Tailwind CSS, react-markdown |
-| Hosting | Render (backend), Vercel (frontend) |
+Confidence is a heuristic, not a proven probability of correctness. The contribution is integrating these decisions into an observable adaptive inference loop. [Source modules](backend/router.py) and [validation caveats](docs/VALIDATION.md) make the limits inspectable.
 
-### Main API endpoints
+## Technology stack
 
-| Endpoint | Purpose |
-| :--- | :--- |
-| `POST /api/infer` | Answer a question (returns route, steps, confidence, cost, trace) |
-| `POST /api/infer/stream` | Same, streamed step by step |
-| `GET /api/telemetry` | Totals: requests, savings, escalation rate, recent traces |
-| `POST /api/benchmark` | Run the 21-question benchmark |
-| `GET /api/docs`, `POST /api/docs/upload` | List / add company documents (.md, .txt) |
-| `POST /api/policy/reset` | Reset the learned thresholds before a demo |
-| `GET /api/health` | Status and live / built-in mode |
+| Layer | Technologies | Role |
+|---|---|---|
+| Interface | Next.js 15, React 19, TypeScript | Single-page App Router dashboard, typed contracts |
+| Presentation | Tailwind CSS 3, lucide-react, react-markdown, custom SVG/CSS charts | Dark UI, icons, answers and observability |
+| API | Python, FastAPI, Pydantic v2, Uvicorn | Validated JSON and SSE endpoints |
+| Data | SQLite, local Markdown/text and JSON | Traces, sessions, policy, cache, knowledge and pricing |
+| External AI | Google GenAI SDK; httpx compatible-provider adapter | Gemini generation/verification; configured provider fallback |
+| Algorithms | NumPy, scikit-learn, joblib, Python AST | Similarity vectors, optional logistic router, safe calculations |
+| API controls | slowapi, jsonschema, python-multipart, python-dotenv | Rate limiting, output checks, upload and environment loading |
+| Verification | pytest, TestClient, TypeScript, Next build, Playwright | Backend tests, compilation and browser smoke checks |
+| Hosting | Vercel frontend; Render backend blueprint | Existing public deployment and backend startup configuration |
 
-Full interactive docs: `/docs` on the backend URL.
+Default configured models are `gemini-3.5-flash-lite` for fast/verifier and `gemini-3.5-flash` for moderate/complex. The fallback registry has separate model entries. These are repository configuration values; local validation did not establish their current provider availability or billing prices.
 
----
+## Data and API architecture
 
-## Run it locally
+The knowledge base contains **five fictional documents** covering leave, refunds, API limits, deployment and incidents. They are example company content, not claims that NeuroRoute implements every policy described in those files. The benchmark has **21 hand-authored cases**. No external training dataset or language-model fine-tuning is included.
 
-Needs Python 3.11+ and Node 18+.
+SQLite stores nine application tables: traces, policy statistics/events/history, feedback, session messages, model health, query cache and benchmark runs. Relationships are logical references; SQL foreign keys are not declared.
 
-**Backend**
+| API | Purpose |
+|---|---|
+| `GET /api/health` | Read readiness, mode and document count |
+| `POST /api/infer` | Return complete answer, route, sources and trace |
+| `POST /api/infer/stream` | Stream SSE `step`, `token`, `result` events |
+| `GET /api/telemetry`, `GET /api/traces/{id}` | Aggregate metrics and persisted traces |
+| `GET /api/docs`, `POST /api/docs/upload` | List / upload local knowledge documents |
+| `POST /api/benchmark` | Run deterministic comparison suite |
+| `POST /api/feedback` | Record answer feedback |
+| `GET /api/policy/history`, `POST /api/policy/reset` | Inspect / reset category policy |
+| `GET /api/router/status`, `POST /api/router/train` | Inspect / train optional route classifier |
+| `DELETE /api/cache` | Clear cached answers |
+
+Example request body for `/api/infer`:
+
+```json
+{
+  "query": "How many unused leave days can I carry over to next year?",
+  "budget_preference": 0.5,
+  "force_simulation": true
+}
+```
+
+Responses include `route`, `execution_mode`, `answer`, `confidence`, `rag_sources`, `tool_outputs`, `steps`, token/cost totals and `baseline_comparison`. See the [schemas](backend/schemas.py) for optional history, JSON output and budget fields. Backend interactive API docs are available at `/docs` when that service is ready.
+
+## Security and privacy
+
+The implementation has Pydantic validation, parameterized database operations, a calculator AST allow-list, upload filename/type/UTF-8 checks, inference rate limiting and optional `X-Admin-Key` protection for administrative actions. Secrets belong in backend environment variables; no private credentials are required for simulation.
+
+**Use this public demo with synthetic questions.** There is no end-user authentication or tenant isolation. Uploads are currently unauthenticated, telemetry exposes stored prompts, and admin checks are disabled when `ADMIN_API_KEY` is empty. Session IDs are not an authentication boundary. Live mode sends question/context data to a provider; stored prompts have no retention/encryption feature. The thread-based calculator timeout does not forcibly terminate executing work.
+
+These controls support a demonstration; they do not establish production security or regulatory compliance.
+
+## Results and validation
+
+Post-development validation on **8 December 2026**, source commit `0467b03`:
+
+| Check | Reproduced result |
+|---|---|
+| Backend tests | **92 passed**, 0 failed, 0 skipped |
+| Frontend production build | **Passed** on Next.js 15.5.29 |
+| TypeScript check | **Passed** |
+| Built-in simulated benchmark | **21/21 checks passed** |
+| Modeled cost vs fixed comparator | **24.45% lower** across the 21 cases |
+| Modeled average latency | **562.60 ms vs 669.40 ms**; 15.96% lower |
+
+![Modeled token cost for the saved 21-case simulated benchmark](docs/assets/charts/modeled-cost.svg)
+
+**Read the numbers by their basis.** Benchmark generation is deterministic simulation, including the mode called “measured,” which runs a second simulated heavy path. Token prices are approximate configured estimates. Reported latency sums model/step values and differs from HTTP wall time. The check pass rate is not general factual accuracy; several cases check route/citation/tool conditions rather than full answer correctness. Escalated questions can cost more than the fixed comparator.
+
+![Actual local HTTP wall times from individual simulated smoke requests](docs/assets/charts/local-http.svg)
+
+The HTTP chart contains one local observation per scenario, with capped simulation sleeps; it is not a live-provider speed claim. Standalone lint remains unconfigured. [Validation details and representative tokens](docs/VALIDATION.md) · [Source data](docs/assets/charts/validation-data.json).
+
+## Potential impact
+
+An internal assistant could reserve stronger processing for questions that need evidence or checking, while keeping routine requests inexpensive. Engineers can inspect why a path ran and evaluate the cost of extra verification. Actual customer savings, adoption, revenue and productivity impact have not been measured.
+
+## Getting started
+
+Requires Python 3.11+ and Node.js compatible with Next.js 15. Install backend requirements in a virtual environment and frontend dependencies with `npm ci`. Run FastAPI from `backend/`, then Next.js from `frontend/`.
+
 ```bash
+# Backend, after activating your virtual environment
 cd backend
-python -m venv .venv
-# Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env        # then put your GEMINI_API_KEY in .env (optional)
-uvicorn main:app --port 8000
-```
+uvicorn main:app --host 127.0.0.1 --port 8000
 
-**Frontend**
-```bash
+# Frontend, in a second terminal
 cd frontend
-npm install
-npm run dev                 # opens http://localhost:3000
+npm ci
+npm run dev
 ```
 
-Windows one-command launcher: `.\scripts\dev.ps1`
+No Gemini key is needed for the built-in engine. Set `FORCE_SIMULATION=1` explicitly for reproducible offline demonstrations. Use a fresh `DB_PATH` when preserving existing records. The actual frontend proxy setting is **`API_URL`**, defaulting to the local backend; the client uses `/backend` requests.
 
-**No API key?** It still works: leave `GEMINI_API_KEY` empty (or set `FORCE_SIMULATION=1`) and the built-in engine answers everything, including documents and math.
+[Complete Windows / POSIX setup, environment configuration, database precautions, smoke checks and tests →](docs/DEVELOPER_SETUP.md)
 
-**Tests**
-```bash
-cd backend
-FORCE_SIMULATION=1 pytest -q
-cd ../frontend && npm run build
-```
+## Deployment
 
----
+The documented frontend is hosted at [neuroroute-virid.vercel.app](https://neuroroute-virid.vercel.app); the backend health URL is [neuroroute-8u3o.onrender.com/api/health](https://neuroroute-8u3o.onrender.com/api/health). Initial backend access timed out, followed by a successful health response; account plan and uptime were not audited.
 
-## Key settings
+[`render.yaml`](render.yaml) starts Uvicorn and declares a persistent disk for SQLite. This configuration does not prove a free hosting plan or persistence for uploaded documents, which use a separate document directory. Vercel needs the Next.js server rewrite and an appropriate `API_URL`. No new deployment or cloud resource is required to inspect the source or run locally.
 
-| Variable | Default | What it does |
-| :--- | :--- | :--- |
-| `GEMINI_API_KEY` | empty | Live Gemini. Empty = built-in engine. |
-| `FORCE_SIMULATION` | `false` | Force the built-in engine (demo safety switch). |
-| `MODEL_FAST` | `gemini-3.5-flash-lite` | Quick answer model |
-| `MODEL_MODERATE` | `gemini-3.5-flash` | Look it up model |
-| `MODEL_COMPLEX` | `gemini-3.5-flash` | Careful analysis model |
-| `MODEL_VERIFIER` | `gemini-3.5-flash-lite` | Second check model |
-| `CONFIDENCE_THRESHOLD` | `0.75` | Below this, the answer is passed up |
-| `CONFIDENCE_METHOD` | `live_rule` | How live confidence is scored |
-| `LLM_TIMEOUT_S` | `20.0` | Fallback timeout (each route has its own: 15 / 25 / 45 / 30 s) |
-| `CORS_ORIGINS` | localhost | Set to the Vercel URL in production |
-| `NEXT_PUBLIC_API_URL` | `http://127.0.0.1:8000` | Frontend -> backend URL |
-| `ADMIN_API_KEY` | empty | Protects reset / cache / training endpoints |
-
-All settings: `backend/config.py` and `backend/.env.example`.
-
----
-
-## Scalability and feasibility
-
-- **Cost scales with difficulty, not volume.** Most real traffic is simple; those questions use the cheapest model, so cost per 1,000 questions drops as the share of easy questions rises.
-- **Stateless request path.** Each request carries everything it needs; the only shared state is SQLite (traces, cache, policy). Moving to Postgres + Redis is a storage swap, not a redesign.
-- **Provider-agnostic.** Model IDs are settings, and `backend/providers/` already has a registry with Gemini, OpenAI-compatible (Ollama / vLLM) and built-in providers.
-- **Cache first.** Repeated and near-duplicate questions are answered from the cache at zero model cost.
-- **Runs on free tiers today** (Render + Vercel + Gemini free tier), so it is cheap to pilot inside a company.
-
-## Scalability and feasibility
-
-What changes to run this for a real company:
-
-| Today (hackathon) | At scale |
-| :--- | :--- |
-| SQLite on one server | Postgres for traces, Redis for the cache and rate limits |
-| TF-IDF over a few documents | Vector database (e.g. pgvector) for thousands of documents |
-| One backend instance | Stateless FastAPI behind a load balancer (all state lives in the database) |
-| Gemini only, plus built-in engine | Provider registry already in `backend/providers/` (Gemini, OpenAI-compatible such as Ollama / vLLM, built-in) |
-| Free-tier quotas | Paid API tier; routing itself lowers the bill because most questions take the cheap route |
-
-The routing layer sits in front of any model, so a company can adopt it without changing the models it already uses.
-
----
-
-## Known limitations (honest)
-
-- **Free-tier AI limits.** Gemini's free tier has per-model quotas. When a model runs out, NeuroRoute moves to the next model or the built-in engine and labels the answer accordingly.
-- **Cold starts.** Render's free tier sleeps; the first request can be slow.
-- **Small document search.** TF-IDF over a handful of documents. A large knowledge base would need a vector index.
-- **Single server.** SQLite and the in-memory rate limiter are built for one backend instance.
-- **Confidence is a rule, not a probability.** Live confidence is a calibrated rule (wording conflicts, hedging, unchecked math, risk words), tuned on our test questions, not a statistically guaranteed probability.
-
-## What we'd build next
-
-- Real per-question cost from the provider's billing data instead of price tables.
-- More providers in the fallback chain (e.g. an open-source model) so quota limits never reach the user.
-- Vector search for larger document sets.
-- Per-company dashboards and admin controls for thresholds.
-
----
-
-## Third-party technologies and AI disclosure
-
-As required by the SNH'26 rules, everything not written by me:
-
-| Used | For | License / terms |
-| :--- | :--- | :--- |
-| Google Gemini API (`gemini-3.5-flash-lite`, `gemini-3.5-flash`) | Generating and checking answers | Google AI terms |
-| FastAPI, Pydantic, Uvicorn, slowapi | Backend web server and validation | MIT / BSD |
-| scikit-learn, NumPy, joblib | Learned router, TF-IDF search | BSD |
-| Next.js, React, Tailwind CSS, lucide-react, react-markdown | Frontend | MIT / ISC |
-| Render, Vercel | Hosting | Free tiers |
-| AI coding assistants | Help writing and reviewing code and docs | The design, routing logic and every decision here were mine, and I can explain any part of the code. |
-
-The sample company documents in `backend/data/docs/` are fictional and written for this project. No external datasets were used.
-
----
-
-## Repository layout
+## Project structure
 
 ```text
-backend/            FastAPI app, routing logic, tests (backend/tests)
-backend/data/docs/  Sample company documents (refund, leave, API limits, deployment, incidents)
-frontend/           Next.js dashboard
-docs/               Detailed project report
-scripts/            Local launcher
+backend/
+  main.py               FastAPI endpoints and API controls
+  router.py             Shared inference / SSE generator
+  estimator.py          Complexity and initial route rules
+  llm_client.py         External calls, confidence, fallback, verifier
+  rag.py / sandbox.py   Local retrieval and restricted math
+  policy.py             Category adaptation and feedback
+  learned_router.py     Optional classifier training and prediction
+  database.py           SQLite persistence and cache
+  pricing.py            Central token-cost calculations
+  benchmark.py          21-case comparison suite
+  providers/            Gemini, compatible HTTP and simulated adapters
+  data/docs/            Five fictional knowledge documents
+  tests/                Backend verification suite
+frontend/src/
+  app/                  Single-page dashboard and styling
+  components/           Pathway, telemetry, impact and introduction
+  context/              Simple / Engineer view state
+  lib/                  API client and formatting
+  types/                Mirrored TypeScript contracts
+docs/assets/            Genuine screenshots, diagrams and labeled charts
+scripts/dev.ps1         Existing Windows launcher
 ```
+
+## Limitations and roadmap
+
+**Current limits:** text input only; small lexical knowledge base; heuristic confidence; finite offline facts; approximate cost tables; simulated benchmark timing; optional classifier without a supplied trained artifact; SQLite and per-process rate limits; anonymous shared-data operations. Cache entries are not automatically invalidated by document edits, and semantic cache settings require stronger segregation. Budget caps limit projected escalation rather than all request spending.
+
+**Future work:** secure knowledge/trace access and session ownership; corpus-aware cache invalidation; independent held-out quality evaluation; real-provider controlled A/B measurements; complete cost accounting; better retrieval for larger document sets; shared storage/rate limits for multiple backend instances. These are proposed improvements, not completed functionality.
+
+## Hackathon information
+
+| Item | Project mapping |
+|---|---|
+| Competition | SpectoV National Hackathon 2026 · SNH’26 |
+| Track | AI, as recorded in project documents; participant registration not independently inspected |
+| Challenge | **SNH-AI-02** |
+| Official title | **NeuroRoute: Self-Optimizing AI Inference Architecture** |
+| Participation | Solo project by Devam, as supplied by the owner |
+
+The [official challenge](https://snh.hiringspectov.com/tracks/ai/), [presentation format](https://snh.hiringspectov.com/submission/format/) and [rules](https://snh.hiringspectov.com/rules/) describe the submission context. Full registered name and assigned submission Project ID require owner confirmation; no placeholder registration details are published here.
+
+## Author and acknowledgments
+
+Built by **Devam** · [GitHub profile](https://github.com/Devam9999). Complete registered name has not been independently verified from participant materials.
+
+NeuroRoute uses Google Gemini / the Google GenAI SDK, FastAPI, Pydantic, Uvicorn, slowapi, scikit-learn, NumPy, joblib, Next.js, React, Tailwind CSS, lucide-react and react-markdown, along with their supporting dependencies. Hosting references are Vercel and Render. The sample company documents are fictional project content; no external training dataset is claimed.
+
+**AI-use disclosure:** the original project documentation states that AI coding assistants helped write and review code and documentation. The participant remains responsible for the design, implementation and ability to explain it. Third-party models/services remain governed by their own terms. No repository license has been added or inferred.
+
+The documentation wordmark is an original routing-inspired treatment using the application's existing palette; it is not an official hackathon logo.

@@ -1,0 +1,65 @@
+[
+  {
+    "id": 1,
+    "audio_seconds": 11.592,
+    "allocated_seconds": 15,
+    "voice": "en-IN-PrabhatNeural",
+    "rate": "+4%"
+  },
+  {
+    "id": 2,
+    "audio_seconds": 18.456,
+    "allocated_seconds": 20,
+    "voice": "en-IN-PrabhatNeural",
+    "rate": "+4%"
+  },
+  {
+    "id": 3,
+    "audio_seconds": 20.472,
+    "allocated_seconds": 20,
+    "voice": "en-IN-PrabhatNeural",
+    "rate": "+4%"
+  },
+  {
+    "id": 4,
+    "audio_seconds": 35.616,
+    "allocated_seconds": 30,
+    "voice": "en-IN-PrabhatNeural",
+    "rate": "+4%"
+  },
+  {
+    "id": 5,
+    "audio_seconds": 49.704,
+    "allocated_seconds": 55,
+    "voice": "en-IN-PrabhatNeural",
+    "rate": "+4%"
+  },
+  {
+    "id": 6,
+    "audio_seconds": 44.832,
+    "allocated_seconds": 45,
+    "voice": "en-IN-PrabhatNeural",
+    "rate": "+4%"
+  },
+  {
+    "id": 7,
+    "audio_seconds": 50.688,
+    "allocated_seconds": 60,
+    "voice": "en-IN-PrabhatNeural",
+    "rate": "+4%"
+  },
+  {
+    "id": 8,
+    "audio_seconds": 31.704,
+    "allocated_seconds": 30,
+    "voice": "en-IN-PrabhatNeural",
+    "rate": "+4%"
+  },
+  {
+    "id": 9,
+    "audio_seconds": 14.664,
+    "allocated_seconds": 15,
+    "voice": "en-IN-PrabhatNeural",
+    "rate": "+4%"
+  }
+]

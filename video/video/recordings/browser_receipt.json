@@ -1,0 +1,332 @@
+{
+  "source": "Unchanged local Next.js production frontend; isolated actual FastAPI backend; FORCE_SIMULATION=1",
+  "url": "http://127.0.0.1:3001",
+  "viewport": "1920x1080",
+  "started": "2026-12-08T11:42:23.289Z",
+  "scenarios": [
+    {
+      "name": "fast",
+      "input": "What is the capital of France?",
+      "result": {
+        "trace_id": "31bef713-9438-41dc-8999-3e5455661966",
+        "query": "What is the capital of France?",
+        "execution_mode": "simulated",
+        "fallback_reason": "GEMINI_API_KEY not configured; running deterministic simulation",
+        "answer": "The capital of France is Paris.",
+        "route": "fast",
+        "initial_route": "fast",
+        "route_path": [
+          "fast"
+        ],
+        "complexity": {
+          "complexity_score": 0.12,
+          "risk_score": 0.12,
+          "complexity_level": "low",
+          "pathway": "fast",
+          "allocated_budget": "minimal",
+          "reasoning": "Score 0.12 (base 0.12, budget_pref=0.50) -> fast pathway [simple_direct_query].",
+          "signals": []
+        },
+        "confidence": 0.89,
+        "confidence_method": "heuristic",
+        "escalated": false,
+        "budget_capped": false,
+        "escalation_reason": null,
+        "total_latency_ms": 116.2,
+        "total_cost_usd": 0.000018,
+        "tokens_used": 72,
+        "prompt_tokens": 16,
+        "completion_tokens": 56,
+        "steps": [
+          {
+            "step_id": "input",
+            "name": "Query Input",
+            "node_type": "input",
+            "tier": "system",
+            "status": "completed",
+            "latency_ms": 1.2,
+            "tokens_used": 0,
+            "cost_usd": 0,
+            "timestamp_ms": 1.2,
+            "detail": "Received query (6 words, budget_pref=0.50)"
+          },
+          {
+            "step_id": "estimator",
+            "name": "Complexity & Risk Estimator",
+            "node_type": "estimator",
+            "tier": "system",
+            "status": "completed",
+            "latency_ms": 6.8,
+            "tokens_used": 0,
+            "cost_usd": 0,
+            "timestamp_ms": 8,
+            "detail": "Score 0.12 (base 0.12, budget_pref=0.50) -> fast pathway [simple_direct_query]."
+          },
+          {
+            "step_id": "graph_gen",
+            "name": "Model/Tool Graph Generation",
+            "node_type": "planner",
+            "tier": "fast",
+            "status": "completed",
+            "latency_ms": 3.5,
+            "tokens_used": 0,
+            "cost_usd": 0,
+            "timestamp_ms": 11.5,
+            "detail": "Constructed dynamic execution DAG for 'fast' pathway"
+          },
+          {
+            "step_id": "fast_model_0",
+            "name": "Fast Model (Flash-Lite)",
+            "node_type": "model",
+            "tier": "fast",
+            "status": "completed",
+            "latency_ms": 101.2,
+            "tokens_used": 72,
+            "cost_usd": 0.000018,
+            "timestamp_ms": 112.7,
+            "detail": "Model=gemini-3.5-flash-lite, confidence=0.89"
+          },
+          {
+            "step_id": "consistency_0",
+            "name": "Self-Consistency Check",
+            "node_type": "consistency",
+            "tier": "fast",
+            "status": "completed",
+            "latency_ms": 2,
+            "tokens_used": 0,
+            "cost_usd": 0,
+            "timestamp_ms": 114.7,
+            "detail": "agreement=1.00 | S1: The capital of France is Paris. | S2: The capital of France is Paris. | decision=CONSISTENT"
+          },
+          {
+            "step_id": "confidence_check_0",
+            "name": "Confidence Gate & Termination",
+            "node_type": "gate",
+            "tier": "fast",
+            "status": "completed",
+            "latency_ms": 1.5,
+            "tokens_used": 0,
+            "cost_usd": 0,
+            "timestamp_ms": 116.2,
+            "detail": "Passed gate: confidence=0.89 >= 0.75"
+          }
+        ],
+        "rag_sources": [],
+        "tool_outputs": [],
+        "verifier_verdict": null,
+        "verified": false,
+        "verifier_mode": "not_run",
+        "answer_source": "built_in_engine",
+        "answer_model": null,
+        "fallback_steps": [
+          "Quick answer"
+        ],
+        "answer_completeness": "complete",
+        "offline_source": "built_in_facts",
+        "story": [
+          "Difficulty check: easy, because it is short and straightforward.",
+          "Quick answer was confident enough (89%), so no second opinion was needed.",
+          "Took 0.12s."
+        ],
+        "cache_hit": false,
+        "cache_type": null,
+        "cache_similarity": null,
+        "cached_query": null,
+        "policy_category": "simple",
+        "promoted_by_policy": false,
+        "active_threshold": 0.75,
+        "baseline_comparison": {
+          "fixed_heavy_pipeline": "complex + verifier",
+          "fixed_heavy_latency_ms": 675,
+          "fixed_heavy_cost_usd": 0.0002622,
+          "latency_saved_ms": 558.8,
+          "latency_saved_pct": 82.79,
+          "cost_saved_usd": 0.0002442,
+          "cost_saved_pct": 93.14,
+          "basis": "estimated",
+          "baseline_sample_count": null
+        },
+        "created_at": "2026-12-08T11:42:27.004396+00:00"
+      },
+      "received_at": "2026-12-08T11:42:27.154Z",
+      "clip_second": 3.49
+    },
+    {
+      "name": "retrieval",
+      "input": "How many unused leave days can I carry over to next year?",
+      "result": {
+        "trace_id": "0ffd7345-2552-4827-9a04-1cb5ce3d6738",
+        "query": "How many unused leave days can I carry over to next year?",
+        "execution_mode": "simulated",
+        "fallback_reason": "GEMINI_API_KEY not configured; running deterministic simulation",
+        "answer": "According to Company Leave Policy (leave_policy.md): Carryover Limit: Up to 5 unused PTO days may carry over to Q1 of the following year; excess days expire on March 31. Annual Paid Time Off (PTO): Full-time employees receive 22 days of paid annual leave per calendar year, accrued monthly at 1.83 days/month.",
+        "route": "moderate",
+        "initial_route": "moderate",
+        "route_path": [
+          "moderate"
+        ],
+        "complexity": {
+          "complexity_score": 0.34,
+          "risk_score": 0.34,
+          "complexity_level": "low",
+          "pathway": "moderate",
+          "allocated_budget": "minimal",
+          "reasoning": "Score 0.34 (base 0.34, budget_pref=0.50) -> fast pathway [domain_docs:leave].",
+          "signals": [
+            "domain_docs:leave",
+            "rag_precheck:leave_policy.md"
+          ]
+        },
+        "confidence": 0.91,
+        "confidence_method": "heuristic",
+        "escalated": false,
+        "budget_capped": false,
+        "escalation_reason": null,
+        "total_latency_ms": 660.7,
+        "total_cost_usd": 0.00022515,
+        "tokens_used": 1009,
+        "prompt_tokens": 845,
+        "completion_tokens": 164,
+        "steps": [
+          {
+            "step_id": "input",
+            "name": "Query Input",
+            "node_type": "input",
+            "tier": "system",
+            "status": "completed",
+            "latency_ms": 1.2,
+            "tokens_used": 0,
+            "cost_usd": 0,
+            "timestamp_ms": 1.2,
+            "detail": "Received query (12 words, budget_pref=0.50)"
+          },
+          {
+            "step_id": "estimator",
+            "name": "Complexity & Risk Estimator",
+            "node_type": "estimator",
+            "tier": "system",
+            "status": "completed",
+            "latency_ms": 6.8,
+            "tokens_used": 0,
+            "cost_usd": 0,
+            "timestamp_ms": 8,
+            "detail": "Score 0.34 (base 0.34, budget_pref=0.50) -> fast pathway [domain_docs:leave]."
+          },
+          {
+            "step_id": "graph_gen",
+            "name": "Model/Tool Graph Generation",
+            "node_type": "planner",
+            "tier": "moderate",
+            "status": "completed",
+            "latency_ms": 3.5,
+            "tokens_used": 0,
+            "cost_usd": 0,
+            "timestamp_ms": 11.5,
+            "detail": "Constructed dynamic execution DAG for 'moderate' pathway"
+          },
+          {
+            "step_id": "rag_retrieve_0",
+            "name": "Local RAG Retriever",
+            "node_type": "rag",
+            "tier": "moderate",
+            "status": "completed",
+            "latency_ms": 18.5,
+            "tokens_used": 0,
+            "cost_usd": 0,
+            "timestamp_ms": 30,
+            "detail": "Retrieved 2 doc chunks: leave_policy.md, leave_policy.md"
+          },
+          {
+            "step_id": "moderate_model_0",
+            "name": "Medium Model (Flash + RAG)",
+            "node_type": "model",
+            "tier": "moderate",
+            "status": "completed",
+            "latency_ms": 627.2,
+            "tokens_used": 1009,
+            "cost_usd": 0.00022515,
+            "timestamp_ms": 657.2,
+            "detail": "Model=gemini-3.5-flash, confidence=0.91"
+          },
+          {
+            "step_id": "consistency_0",
+            "name": "Self-Consistency Check",
+            "node_type": "consistency",
+            "tier": "moderate",
+            "status": "completed",
+            "latency_ms": 2,
+            "tokens_used": 0,
+            "cost_usd": 0,
+            "timestamp_ms": 659.2,
+            "detail": "agreement=1.00 | S1: Offline mode: no live model call was made. | S2: Offline mode: no live model call was made. | decision=CONSISTENT"
+          },
+          {
+            "step_id": "confidence_check_0",
+            "name": "Confidence Gate & Termination",
+            "node_type": "gate",
+            "tier": "moderate",
+            "status": "completed",
+            "latency_ms": 1.5,
+            "tokens_used": 0,
+            "cost_usd": 0,
+            "timestamp_ms": 660.7,
+            "detail": "Passed gate: confidence=0.91 >= 0.75"
+          }
+        ],
+        "rag_sources": [
+          {
+            "doc_id": "leave_policy.md",
+            "title": "Company Leave Policy",
+            "score": 0.636,
+            "snippet": "- **Annual Paid Time Off (PTO):** Full-time employees receive 22 days of paid annual leave per calendar year, accrued monthly at 1.83 days/month. - **Sick & Wellness Leave:** 10 paid sick days per year; medical certification is required only for absences exceeding 3 consecutive business days. - **Carryover Limit:** Up to 5 unused PTO days may carry over to Q1 of the following year; excess days expire on March 31."
+          },
+          {
+            "doc_id": "leave_policy.md",
+            "title": "Company Leave Policy",
+            "score": 0.336,
+            "snippet": "- **Parental Leave:** Primary caregivers receive 16 weeks of 100% paid leave; secondary caregivers receive 6 weeks of 100% paid leave. - **Approval SLA:** Leave requests under 3 days require manager approval at least 48 hours in advance; requests of 5+ days require 2 weeks' notice. - **Public Holidays & Bereavement:** Company observes 11 regional public holidays per year plus up to 5 days of paid bereavement leave (not deducted from PTO)."
+          }
+        ],
+        "tool_outputs": [],
+        "verifier_verdict": null,
+        "verified": false,
+        "verifier_mode": "not_run",
+        "answer_source": "built_in_engine",
+        "answer_model": null,
+        "fallback_steps": [
+          "Look it up"
+        ],
+        "answer_completeness": "complete",
+        "offline_source": "documents",
+        "story": [
+          "Difficulty check: easy, because it mentions company topics (leave).",
+          "Look it up was confident enough (91%), so no second opinion was needed.",
+          "Looked up: Company Leave Policy.",
+          "Took 0.66s."
+        ],
+        "cache_hit": false,
+        "cache_type": null,
+        "cache_similarity": null,
+        "cached_query": null,
+        "policy_category": "rag_policy",
+        "promoted_by_policy": false,
+        "active_threshold": 0.75,
+        "baseline_comparison": {
+          "fixed_heavy_pipeline": "complex + verifier",
+          "fixed_heavy_latency_ms": 675,
+          "fixed_heavy_cost_usd": 0.0002694,
+          "latency_saved_ms": 14.3,
+          "latency_saved_pct": 2.12,
+          "cost_saved_usd": 0.00004425,
+          "cost_saved_pct": 16.43,
+          "basis": "estimated",
+          "baseline_sample_count": null
+        },
+        "created_at": "2026-12-08T11:42:47.908814+00:00"
+      },
+      "received_at": "2026-12-08T11:42:48.071Z",
+      "clip_second": 24.407
+    }
+  ],
+  "errors": []
+}

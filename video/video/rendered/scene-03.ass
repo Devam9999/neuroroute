@@ -1,0 +1,15 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1920
+PlayResY: 1080
+WrapStyle: 0
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Arial,37,&H00FFFFFF,&H00FFFFFF,&H0009090B,&H0009090B,0,0,0,0,100,100,0,0,1,2,0,2,80,80,22,1
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.45,0:00:04.39,Default,,0,0,0,,NeuroRoute estimates complexity and risk, considers a budget
+Dialogue: 0,0:00:04.40,0:00:08.59,Default,,0,0,0,,preference, then selects a fast, document-grounded, or careful
+Dialogue: 0,0:00:08.61,0:00:13.35,Default,,0,0,0,,pathway. It exposes confidence, processing steps, token
+Dialogue: 0,0:00:13.37,0:00:17.69,Default,,0,0,0,,estimates, and a fixed-heavy comparison. Low confidence can
+Dialogue: 0,0:00:17.71,0:00:20.15,Default,,0,0,0,,automatically trigger a stronger route.

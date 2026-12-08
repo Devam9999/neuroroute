@@ -1,0 +1,18 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1920
+PlayResY: 1080
+WrapStyle: 0
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Arial,37,&H00FFFFFF,&H00FFFFFF,&H0009090B,&H0009090B,0,0,0,0,100,100,0,0,1,2,0,2,80,80,22,1
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.45,0:00:06.15,Default,,0,0,0,,The Next.js interface reaches a Python FastAPI backend. Local
+Dialogue: 0,0:00:06.17,0:00:10.14,Default,,0,0,0,,Markdown documents provide retrieval context, a restricted
+Dialogue: 0,0:00:10.16,0:00:14.19,Default,,0,0,0,,arithmetic interpreter handles calculations, and SQLite stores
+Dialogue: 0,0:00:14.21,0:00:18.87,Default,,0,0,0,,traces and policy state. Routing combines explicit rules,
+Dialogue: 0,0:00:19.00,0:00:23.99,Default,,0,0,0,,lexical retrieval, and confidence checks. Escalation allows at
+Dialogue: 0,0:00:24.00,0:00:28.62,Default,,0,0,0,,most two upgrades. Confidence is heuristic, rather than a
+Dialogue: 0,0:00:28.63,0:00:33.33,Default,,0,0,0,,calibrated probability. These demonstrations run locally with
+Dialogue: 0,0:00:33.34,0:00:35.27,Default,,0,0,0,,the built-in simulation engine.

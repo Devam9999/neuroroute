@@ -1,0 +1,11 @@
+{
+  "source_files_compared": 48,
+  "changed": [],
+  "commit": "0467b03bfbb5de2cbc215874ebbd78c44d65f0aa",
+  "initial_git_status": " M README.md\n?? a.ipynb\n?? docs/ASSET_INDEX.md\n?? docs/DEVELOPER_SETUP.md\n?? docs/VALIDATION.md\n?? docs/assets/\n?? presentation/\n?? project_analysis/\n",
+  "final_git_status": " M README.md\n?? a.ipynb\n?? docs/ASSET_INDEX.md\n?? docs/DEVELOPER_SETUP.md\n?? docs/VALIDATION.md\n?? docs/assets/\n?? presentation/\n?? project_analysis/\n?? video/\n",
+  "new_scope": "video/ only; earlier owner changes retained",
+  "tracked_diff_names": [
+    "README.md"
+  ]
+}

@@ -1,0 +1,524 @@
+[
+  {
+    "type": "WordBoundary",
+    "offset": 980830,
+    "duration": 2764580,
+    "text": "Now"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 4225830,
+    "duration": 3846250,
+    "text": "enter"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 8312500,
+    "duration": 2403750,
+    "text": "ten"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 10716250,
+    "duration": 4567500,
+    "text": "thousand"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 15283750,
+    "duration": 4807500,
+    "text": "rupees"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 23336660,
+    "duration": 2043330,
+    "text": "eight"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 25860410,
+    "duration": 5047910,
+    "text": "percent"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 31630000,
+    "duration": 4206660,
+    "text": "annual"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 35836660,
+    "duration": 4206660,
+    "text": "growth"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 42687500,
+    "duration": 2163330,
+    "text": "and"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 44850830,
+    "duration": 3485410,
+    "text": "five"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 48336660,
+    "duration": 4447080,
+    "text": "years"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 61177910,
+    "duration": 5288330,
+    "text": "NeuroRoute"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 66466250,
+    "duration": 5288330,
+    "text": "selects"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 72355830,
+    "duration": 2163330,
+    "text": "its"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 74519160,
+    "duration": 6130000,
+    "text": "careful"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 82572080,
+    "duration": 4327080,
+    "text": "high-risk"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 87019160,
+    "duration": 5408750,
+    "text": "pathway"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 101081660,
+    "duration": 721250,
+    "text": "The"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 101802910,
+    "duration": 7331660,
+    "text": "calculation"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 109134580,
+    "duration": 4927910,
+    "text": "becomes"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 114182500,
+    "duration": 5408750,
+    "text": "principal"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 119591250,
+    "duration": 6850830,
+    "text": "multiplied"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 126442500,
+    "duration": 2403750,
+    "text": "by"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 128846250,
+    "duration": 2764160,
+    "text": "one"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 131610410,
+    "duration": 3245000,
+    "text": "plus"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 134855830,
+    "duration": 1322080,
+    "text": "the"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 136177910,
+    "duration": 3365410,
+    "text": "rate"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 142067500,
+    "duration": 3846250,
+    "text": "raised"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 146634580,
+    "duration": 1202080,
+    "text": "to"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 147836660,
+    "duration": 1322080,
+    "text": "the"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 149158750,
+    "duration": 3725830,
+    "text": "number"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 153005000,
+    "duration": 2042910,
+    "text": "of"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 155047910,
+    "duration": 4447080,
+    "text": "years"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 167908750,
+    "duration": 841250,
+    "text": "The"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 168750000,
+    "duration": 4567500,
+    "text": "result"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 173918330,
+    "duration": 1322080,
+    "text": "is"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 175240410,
+    "duration": 3125000,
+    "text": "about"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 178365410,
+    "duration": 5288330,
+    "text": "fourteen"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 183653750,
+    "duration": 4086660,
+    "text": "thousand"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 187740410,
+    "duration": 3245000,
+    "text": "six"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 190985410,
+    "duration": 3485410,
+    "text": "hundred"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 194471250,
+    "duration": 6490410,
+    "text": "ninety-three"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 200961660,
+    "duration": 5288330,
+    "text": "rupees"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 207812500,
+    "duration": 2403750,
+    "text": "and"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 210216250,
+    "duration": 5649160,
+    "text": "twenty-eight"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 215865410,
+    "duration": 4687500,
+    "text": "paise"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 228846250,
+    "duration": 1562500,
+    "text": "The"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 231250000,
+    "duration": 6009580,
+    "text": "engineer"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 237259580,
+    "duration": 2403750,
+    "text": "view"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 240024160,
+    "duration": 6370000,
+    "text": "exposes"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 246394160,
+    "duration": 1562500,
+    "text": "the"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 247956660,
+    "duration": 6490410,
+    "text": "expression"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 256009580,
+    "duration": 2403750,
+    "text": "and"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 258413330,
+    "duration": 2884580,
+    "text": "tool"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 261418330,
+    "duration": 5047910,
+    "text": "output"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 275000000,
+    "duration": 1802910,
+    "text": "An"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 277644160,
+    "duration": 5889580,
+    "text": "abstract"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 284014580,
+    "duration": 4927910,
+    "text": "syntax"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 289543330,
+    "duration": 2524160,
+    "text": "tree"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 292427910,
+    "duration": 2283750,
+    "text": "check"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 294952080,
+    "duration": 5649160,
+    "text": "restricts"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 301202080,
+    "duration": 7331660,
+    "text": "operations"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 312380000,
+    "duration": 2403750,
+    "text": "this"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 314783750,
+    "duration": 1442080,
+    "text": "is"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 316225830,
+    "duration": 3005000,
+    "text": "not"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 319952080,
+    "duration": 2283750,
+    "text": "an"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 322716250,
+    "duration": 7452080,
+    "text": "unrestricted"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 330168330,
+    "duration": 4687500,
+    "text": "Python"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 334855830,
+    "duration": 5528750,
+    "text": "terminal"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 348437500,
+    "duration": 961660,
+    "text": "The"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 349399160,
+    "duration": 6730830,
+    "text": "verifier"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 356971250,
+    "duration": 1682500,
+    "text": "is"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 358774160,
+    "duration": 7091250,
+    "text": "explicitly"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 365865410,
+    "duration": 3605830,
+    "text": "skipped"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 370192500,
+    "duration": 5769160,
+    "text": "offline"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 384375000,
+    "duration": 3966250,
+    "text": "Exact"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 389062500,
+    "duration": 6370000,
+    "text": "arithmetic"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 396153750,
+    "duration": 1922910,
+    "text": "is"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 398077080,
+    "duration": 4927910,
+    "text": "visible"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 406009580,
+    "duration": 3125000,
+    "text": "while"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 409735410,
+    "duration": 6490410,
+    "text": "independent"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 416225830,
+    "duration": 4327080,
+    "text": "model"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 420552910,
+    "duration": 7932500,
+    "text": "verification"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 428485410,
+    "duration": 2884580,
+    "text": "has"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 431370000,
+    "duration": 2884580,
+    "text": "not"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 434855830,
+    "duration": 4687500,
+    "text": "occurred"
+  }
+]

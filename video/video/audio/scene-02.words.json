@@ -1,0 +1,212 @@
+[
+  {
+    "type": "WordBoundary",
+    "offset": 980830,
+    "duration": 480830,
+    "text": "A"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 1461660,
+    "duration": 7692080,
+    "text": "capital-city"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 9153750,
+    "duration": 5528750,
+    "text": "question"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 17567500,
+    "duration": 600830,
+    "text": "a"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 18168330,
+    "duration": 4687500,
+    "text": "company"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 22975830,
+    "duration": 5408750,
+    "text": "policy"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 31149160,
+    "duration": 2163330,
+    "text": "and"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 33312500,
+    "duration": 1682500,
+    "text": "an"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 35596250,
+    "duration": 6610410,
+    "text": "uncertain"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 42206660,
+    "duration": 4687500,
+    "text": "refund"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 47495000,
+    "duration": 5528750,
+    "text": "dispute"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 53625000,
+    "duration": 3125000,
+    "text": "need"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 57471250,
+    "duration": 4447080,
+    "text": "different"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 61918330,
+    "duration": 4086660,
+    "text": "work"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 74639580,
+    "duration": 2644160,
+    "text": "For"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 78125000,
+    "duration": 6490410,
+    "text": "engineers"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 84615410,
+    "duration": 4327080,
+    "text": "building"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 88942500,
+    "duration": 4086660,
+    "text": "knowledge"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 93750000,
+    "duration": 6490410,
+    "text": "assistants"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 104327080,
+    "duration": 720830,
+    "text": "a"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 105047910,
+    "duration": 3605830,
+    "text": "fixed"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 108653750,
+    "duration": 3005000,
+    "text": "heavy"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 112019160,
+    "duration": 5769160,
+    "text": "pipeline"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 117908750,
+    "duration": 2283750,
+    "text": "can"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 120192500,
+    "duration": 3605830,
+    "text": "waste"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 124519160,
+    "duration": 4447080,
+    "text": "effort"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 137500000,
+    "duration": 600830,
+    "text": "A"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 138100830,
+    "duration": 5769160,
+    "text": "lightweight"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 144471250,
+    "duration": 4447080,
+    "text": "answer"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 149639580,
+    "duration": 4807500,
+    "text": "alone"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 154567500,
+    "duration": 2524160,
+    "text": "can"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 157692500,
+    "duration": 3485410,
+    "text": "also"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 161177910,
+    "duration": 2644160,
+    "text": "miss"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 164422910,
+    "duration": 5769160,
+    "text": "essential"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 170793330,
+    "duration": 5288330,
+    "text": "evidence"
+  }
+]

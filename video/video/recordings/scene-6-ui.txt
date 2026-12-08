@@ -1,0 +1,219 @@
+NR
+NeuroRoute
+
+Smart routing for AI questions: the right AI for each question, at the lowest cost, with built-in fact-checking.
+
+SNH-AI-02 Observability Console · Default gate 0.75 · adaptive per category
+
+Simple
+Engineer
+What is this?
+How it works
+Built-in answer engine
+PRESETS:
+Easy: fact lookup
+Policy RAG: leave carryover
+High-Risk Math: compound growth
+Escalation: conflicting conditions
+JSON schema
+QUERY
+
+Ctrl/⌘ + Enter to run
+
+Budget <-> Accuracy
+0.50 (Balanced)
+0.0 cost-first
+0.5 balanced
+1.0 accuracy-first
+Modeled
+Measured
+Run Inference
+Run Benchmark
+EXECUTION PATHWAY
+Walk me through it
+1.2ms
+Input
+Query & Cache
+10.3ms
+Estimator
+Complexity & Policy
+506.8ms
+Pathway / Tools
+Model + RAG / AST
+Not needed
+Consistency
+Hallucination Check
+1.5ms
+Confidence Gate
+Threshold ≥ 0.75
+115.0ms
+Escalation / Verifier
+Upgrade or Audit
+—
+Output
+Response & Trace
+Inspector · Pathway / Tools
+conf_method: verifier
+Select any node to inspect step latency, tokens & cost
+
+high_risk
+
+Python AST Sandbox
+high_risk
+completed
+
+Evaluated '10000 * (1 + 8/100) ** 5' (translated) -> 14693.280768
+
+14.0 ms
+·
+0 tok
+·
+$0.000000
+Deep Reasoner (Pro)
+high_risk
+completed
+
+Model=gemini-3.5-flash, raw_confidence=0.93
+
+492.8 ms
+·
+552 tok
+·
+$0.000227
+high_risk
+· math_logic
+conf 0.80
+simulated
+Not checked (built-in engine)
+Same cost as the stronger model (this question needed it) ($0.000248)
+4% slower (extra care) (634.8 ms)
+Copy JSON
+Download Markdown
+Share
+Offline mode: no external AI is being called.
+Answers come from built-in facts, your company documents and an exact calculator. Routing, escalation and cost decisions are real.
+GEMINI_API_KEY not configured; running deterministic simulation
+FINAL ANSWER
+Run again
+•
+Difficulty check: hard, because it is a long, multi-part question and it contains a calculation.
+•
+Careful analysis was confident enough (80%), so no second opinion was needed.
+•
+Calculator computed 10000 * (1 + 8/100) ** 5 = 14693.280768 exactly.
+•
+The extra review step only runs with the live AI, so this answer was not independently checked.
+•
+Took 0.63s.
+
+₹10,000 at 8% a year for 5 years grows to ₹14,693.28. (Calculated exactly: 10000 * (1 + 8/100) ** 5 = 14693.280768.)
+
+Source: calculator (exact)
+Rate answer:
+Correct
+Incorrect
+EVIDENCE & VERIFICATION
+Python AST Sandbox
+10000 * (1 + 8/100) ** 5 = 14693.280768
+source: translated
+Verification runs only with the live AI.
+KNOWLEDGE BASE (5 INDEXED)
+Upload .md / .txt
+api_rate_limits.md
+2c · 905ch
+deployment_checklist.md
+2c · 831ch
+incident_runbook.md
+3c · 893ch
+leave_policy.md
+2c · 884ch
+refund_rules.md
+2c · 891ch
+WHY THIS MATTERS
+
+See what this would save at scale
+
+Run the 21-question test to project monthly savings. It sends a balanced mix of questions (6 easy, 5 company-rule, 8 math, 2 vague) through NeuroRoute and compares it with always using the stronger model.
+
+Run the 21-question test
+EXECUTIVE TELEMETRY & BASELINE SAVINGS
+
+Modeled savings vs. fixed heavy baseline (Pro + verifier on every query)
+
+fast 2
+moderate 1
+high_risk 1
+Requests
+4
+Avg Latency
+382.0 ms
+Cost Saved
+Need 1 more request for a stable estimate
+Latency Saved
+Need 1 more request for a stable estimate
+Escalation Rate
+Need 1 more request for a stable estimate
+Cumulative Cost
+Need 1 more request for a stable estimate
+NeuroRoute: $0.000509
+Fixed Heavy: $0.001042
+Average Latency
+Need 1 more request for a stable estimate
+NeuroRoute: 382.0 ms
+Fixed Heavy: 2500.0 ms
+POLICY ADAPTATION MATRIX
+
+Two-way EMA threshold (0.45–0.85) over last 20 events (min 5): > 25% lowers 0.05, < 10% raises 0.05
+
+cache hits: 0
+Reset Policy
+simple
+0.75
+2 runs
+0% esc (0)
+User accuracy
+—
+rag_policy
+0.75
+1 run
+0% esc (0)
+User accuracy
+—
+math_logic
+0.75
+1 run
+0% esc (0)
+User accuracy
+—
+ambiguous
+0.75
+0 runs
+0% esc (0)
+User accuracy
+—
+ROUTER (LOGISTICREGRESSION)
+
+version: none · samples: 0 · CV accuracy: 0.0%
+
+Train Router
+Actual \ Pred	fast	moderate	high_risk
+fast	0	0	0
+moderate	0	0	0
+high_risk	0	0	0
+RECENT TRACES (4)
+All
+Fast
+Moderate
+High-Risk
+Escalated
+Query	Route	Conf	Latency	Cost
+If I invest ₹10,000 at 8% a year for 5 years, how much will I have?	high_risk	0.80	634.8 ms	$0.000248
+How many unused leave days can I carry over to next year?	moderate	0.91	660.7 ms	$0.000225
+What is the capital of France?	fast	0.89	116.2 ms	$0.000018
+What is the capital of France?	fast	0.89	116.2 ms	$0.000018
+SNH'26 · AI Track · SNH-AI-02
+·
+NeuroRoute
+GitHub
+API Docs
+mode: simulated

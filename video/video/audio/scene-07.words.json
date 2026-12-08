@@ -1,0 +1,590 @@
+[
+  {
+    "type": "WordBoundary",
+    "offset": 980830,
+    "duration": 480830,
+    "text": "A"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 1461660,
+    "duration": 4086250,
+    "text": "harder"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 5547910,
+    "duration": 5168330,
+    "text": "question"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 11437500,
+    "duration": 4206660,
+    "text": "asks"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 16245000,
+    "duration": 3605830,
+    "text": "about"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 20452080,
+    "duration": 600830,
+    "text": "a"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 21052910,
+    "duration": 5047910,
+    "text": "refund"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 27062500,
+    "duration": 4086660,
+    "text": "after"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 31149160,
+    "duration": 1201660,
+    "text": "the"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 32350830,
+    "duration": 6009580,
+    "text": "deadline"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 40163330,
+    "duration": 2283750,
+    "text": "when"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 42447080,
+    "duration": 1202080,
+    "text": "the"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 43649160,
+    "duration": 4807500,
+    "text": "product"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 48937500,
+    "duration": 3245000,
+    "text": "was"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 52182500,
+    "duration": 4327080,
+    "text": "faulty"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 65144160,
+    "duration": 961660,
+    "text": "The"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 66105830,
+    "duration": 3846250,
+    "text": "local"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 69952080,
+    "duration": 4807500,
+    "text": "policy"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 74759580,
+    "duration": 2163330,
+    "text": "does"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 76922910,
+    "duration": 2764580,
+    "text": "not"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 79687500,
+    "duration": 3605830,
+    "text": "fully"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 83293330,
+    "duration": 4927910,
+    "text": "resolve"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 88221250,
+    "duration": 2644160,
+    "text": "that"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 90865410,
+    "duration": 7211660,
+    "text": "combination"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 106730830,
+    "duration": 5769160,
+    "text": "Confidence"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 112500000,
+    "duration": 3605830,
+    "text": "falls"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 116105830,
+    "duration": 3485410,
+    "text": "below"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 119591250,
+    "duration": 1081660,
+    "text": "the"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 120672910,
+    "duration": 3846250,
+    "text": "gate"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 127884580,
+    "duration": 1922910,
+    "text": "so"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 129927910,
+    "duration": 1081660,
+    "text": "the"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 131009580,
+    "duration": 4327080,
+    "text": "system"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 136057500,
+    "duration": 6610410,
+    "text": "escalates"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 142908750,
+    "duration": 2043330,
+    "text": "from"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 144952080,
+    "duration": 5168330,
+    "text": "moderate"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 150360410,
+    "duration": 1202080,
+    "text": "to"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 151922910,
+    "duration": 2524160,
+    "text": "high"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 154447080,
+    "duration": 3485410,
+    "text": "risk"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 166586660,
+    "duration": 961250,
+    "text": "The"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 167547910,
+    "duration": 4086660,
+    "text": "trace"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 171875000,
+    "duration": 5288330,
+    "text": "records"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 177163330,
+    "duration": 1802910,
+    "text": "the"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 179086660,
+    "duration": 5408750,
+    "text": "upgrade"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 193389580,
+    "duration": 2884580,
+    "text": "Even"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 196875000,
+    "duration": 4206660,
+    "text": "after"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 201442500,
+    "duration": 6850830,
+    "text": "escalation"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 211538330,
+    "duration": 6730830,
+    "text": "uncertainty"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 218269160,
+    "duration": 5288330,
+    "text": "remains"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 226562500,
+    "duration": 721250,
+    "text": "a"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 227283750,
+    "duration": 4807500,
+    "text": "stronger"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 232091250,
+    "duration": 3245000,
+    "text": "route"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 235937500,
+    "duration": 1922910,
+    "text": "does"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 237860410,
+    "duration": 2884580,
+    "text": "not"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 241225830,
+    "duration": 3966250,
+    "text": "guarantee"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 245432500,
+    "duration": 6850830,
+    "text": "correctness"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 260697080,
+    "duration": 3725830,
+    "text": "Next"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 265745000,
+    "duration": 6850830,
+    "text": "malformed"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 273317500,
+    "duration": 4927910,
+    "text": "JSON"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 278846250,
+    "duration": 1802910,
+    "text": "is"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 280769160,
+    "duration": 5288330,
+    "text": "rejected"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 286057500,
+    "duration": 4327080,
+    "text": "before"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 291346250,
+    "duration": 5769160,
+    "text": "inference"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 305528750,
+    "duration": 4927910,
+    "text": "Finally"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 313341250,
+    "duration": 1202080,
+    "text": "the"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 314543330,
+    "duration": 6370000,
+    "text": "benchmark"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 321153750,
+    "duration": 3605830,
+    "text": "runs"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 324759580,
+    "duration": 1682500,
+    "text": "the"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 326682500,
+    "duration": 4447080,
+    "text": "authored"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 331130000,
+    "duration": 6850830,
+    "text": "comparison"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 337980830,
+    "duration": 3846250,
+    "text": "suite"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 350480830,
+    "duration": 2163330,
+    "text": "Its"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 352764580,
+    "duration": 4567500,
+    "text": "checks"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 358052910,
+    "duration": 2403750,
+    "text": "and"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 360456660,
+    "duration": 5649160,
+    "text": "savings"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 366827080,
+    "duration": 2524160,
+    "text": "are"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 370072080,
+    "duration": 7452080,
+    "text": "inspectable"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 378005000,
+    "duration": 961660,
+    "text": "in"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 379206660,
+    "duration": 1202080,
+    "text": "the"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 380408750,
+    "duration": 6490410,
+    "text": "dashboard"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 395432500,
+    "duration": 3125000,
+    "text": "Both"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 399399160,
+    "duration": 6490410,
+    "text": "benchmark"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 406009580,
+    "duration": 4206660,
+    "text": "modes"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 410817500,
+    "duration": 3725830,
+    "text": "use"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 415024160,
+    "duration": 6730830,
+    "text": "simulation"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 421755000,
+    "duration": 3365410,
+    "text": "here"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 428846250,
+    "duration": 3365410,
+    "text": "these"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 432211660,
+    "duration": 1802910,
+    "text": "are"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 434014580,
+    "duration": 3005000,
+    "text": "not"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 437259580,
+    "duration": 7572080,
+    "text": "live-provider"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 444831660,
+    "duration": 6850830,
+    "text": "measurements"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 460096250,
+    "duration": 5288330,
+    "text": "Recorded"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 465384580,
+    "duration": 4447080,
+    "text": "screen"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 469831660,
+    "duration": 4206660,
+    "text": "time"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 475000000,
+    "duration": 1922910,
+    "text": "is"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 477644160,
+    "duration": 3485410,
+    "text": "also"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 481130000,
+    "duration": 2884580,
+    "text": "not"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 484615410,
+    "duration": 7211660,
+    "text": "application"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 491827080,
+    "duration": 6610410,
+    "text": "latency"
+  }
+]

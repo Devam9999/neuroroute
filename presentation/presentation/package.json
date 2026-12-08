@@ -1,0 +1,12 @@
+{
+  "name": "neuroroute-presentation",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "build": "node build_presentation.js"
+  },
+  "dependencies": {
+    "pptxgenjs": "4.0.1",
+    "qrcode": "1.5.4"
+  }
+}

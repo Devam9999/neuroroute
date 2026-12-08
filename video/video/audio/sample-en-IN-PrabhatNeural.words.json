@@ -1,0 +1,140 @@
+[
+  {
+    "type": "WordBoundary",
+    "offset": 1000000,
+    "duration": 5750000,
+    "text": "NeuroRoute"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 7250000,
+    "duration": 4125000,
+    "text": "makes"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 12125000,
+    "duration": 3875000,
+    "text": "every"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 16750000,
+    "duration": 5375000,
+    "text": "inference"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 22375000,
+    "duration": 5250000,
+    "text": "decision"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 27625000,
+    "duration": 5375000,
+    "text": "visible"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 41625000,
+    "duration": 500000,
+    "text": "A"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 42125000,
+    "duration": 5000000,
+    "text": "simple"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 47125000,
+    "duration": 3500000,
+    "text": "fact"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 51375000,
+    "duration": 3375000,
+    "text": "takes"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 54750000,
+    "duration": 1500000,
+    "text": "the"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 56250000,
+    "duration": 3875000,
+    "text": "fast"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 60250000,
+    "duration": 4125000,
+    "text": "path"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 73375000,
+    "duration": 2125000,
+    "text": "An"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 76125000,
+    "duration": 6500000,
+    "text": "uncertain"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 82625000,
+    "duration": 4750000,
+    "text": "policy"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 87375000,
+    "duration": 5500000,
+    "text": "question"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 93000000,
+    "duration": 2750000,
+    "text": "can"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 96500000,
+    "duration": 5375000,
+    "text": "escalate"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 102375000,
+    "duration": 1375000,
+    "text": "to"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 104250000,
+    "duration": 625000,
+    "text": "a"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 104875000,
+    "duration": 5000000,
+    "text": "stronger"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 109875000,
+    "duration": 4000000,
+    "text": "route"
+  }
+]

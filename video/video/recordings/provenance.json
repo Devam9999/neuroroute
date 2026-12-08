@@ -1,0 +1,100 @@
+{
+  "source": "Actual unchanged Next.js production frontend with genuine isolated FastAPI backend; FORCE_SIMULATION=1",
+  "recording_url": "http://127.0.0.1:3001",
+  "frontend_upstream": "http://127.0.0.1:3000",
+  "backend_upstream": "http://127.0.0.1:8001",
+  "isolated_database": "video/.build/runtime.db",
+  "copied_documents": "video/.build/docs",
+  "response_mocking": false,
+  "DOM_result_changes": false,
+  "scenarios": [
+    {
+      "name": "fast",
+      "input": "What is the capital of France?",
+      "initial_route": "fast",
+      "final_route": "fast",
+      "trace_id": "31bef713-9438-41dc-8999-3e5455661966",
+      "confidence": 0.89,
+      "execution_mode": "simulated",
+      "evidence": "fast.json / fast.sse"
+    },
+    {
+      "name": "retrieval",
+      "input": "How many unused leave days can I carry over to next year?",
+      "initial_route": "moderate",
+      "final_route": "moderate",
+      "trace_id": "0ffd7345-2552-4827-9a04-1cb5ce3d6738",
+      "confidence": 0.91,
+      "execution_mode": "simulated",
+      "evidence": "retrieval.json / retrieval.sse"
+    },
+    {
+      "name": "calculator",
+      "input": "If I invest \u00e2\u201a\u00b910,000 at 8% a year for 5 years, how much will I have?",
+      "initial_route": "high_risk",
+      "final_route": "high_risk",
+      "trace_id": "e1278b45-0f7a-42cc-8ddc-a3d3ca5335eb",
+      "confidence": 0.8,
+      "execution_mode": "simulated",
+      "evidence": "calculator.json / calculator.sse"
+    },
+    {
+      "name": "escalation",
+      "input": "Can I get a refund if I cancelled after the deadline but the product was faulty?",
+      "initial_route": "moderate",
+      "final_route": "high_risk",
+      "trace_id": "2fbbd37a-0049-45c1-afad-1b4681c497e5",
+      "confidence": 0.7,
+      "execution_mode": "simulated",
+      "evidence": "escalation.json / escalation.sse"
+    }
+  ],
+  "clips": [
+    {
+      "scene": 5,
+      "file": "recordings\\scene-5.webm",
+      "width": 1920.0,
+      "height": 1080.0,
+      "fps": 25.0,
+      "seconds": 58.32
+    },
+    {
+      "scene": 6,
+      "file": "recordings\\scene-6.webm",
+      "width": 1920.0,
+      "height": 1080.0,
+      "fps": 25.0,
+      "seconds": 46.12
+    },
+    {
+      "scene": 7,
+      "file": "recordings\\scene-7.webm",
+      "width": 1920.0,
+      "height": 1080.0,
+      "fps": 25.0,
+      "seconds": 60.8
+    }
+  ],
+  "additional_scenarios": [
+    {
+      "name": "JSON validation",
+      "input": "{ invalid json }",
+      "observed": "Invalid JSON syntax in schema editor.",
+      "evidence": "scene-7.webm, raw-json-validation.png at clip 35s"
+    },
+    {
+      "name": "benchmark",
+      "evidence": "benchmark.json and scene-7.webm",
+      "execution_mode": "simulated",
+      "queries": 21
+    }
+  ],
+  "stopped_task_processes": [
+    17868,
+    28632
+  ],
+  "preserved_owner_ports": [
+    8000,
+    3000
+  ]
+}

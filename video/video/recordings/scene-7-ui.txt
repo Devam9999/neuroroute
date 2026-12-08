@@ -1,0 +1,279 @@
+NR
+NeuroRoute
+
+Smart routing for AI questions: the right AI for each question, at the lowest cost, with built-in fact-checking.
+
+SNH-AI-02 Observability Console · Default gate 0.75 · adaptive per category
+
+Simple
+Engineer
+What is this?
+How it works
+Built-in answer engine
+PRESETS:
+Easy: fact lookup
+Policy RAG: leave carryover
+High-Risk Math: compound growth
+Escalation: conflicting conditions
+JSON schema
+STRUCTURED OUTPUT JSON SCHEMA
+Load sample schema
+QUERY
+
+Ctrl/⌘ + Enter to run
+
+Budget <-> Accuracy
+0.50 (Balanced)
+0.0 cost-first
+0.5 balanced
+1.0 accuracy-first
+Modeled
+Measured
+Run Inference
+Run Benchmark
+EXECUTION PATHWAY
+Walk me through it
+Escalated moderate → high_risk · conf 0.70 < 0.75
+1.2ms
+Input
+Query & Cache
+10.3ms
+Estimator
+Complexity & Policy
+1244.9ms
+Pathway / Tools
+moderate -> high_risk
+2.0ms
+Consistency
+Hallucination Check
+1.5ms
+Confidence Gate
+Threshold ≥ 0.75
+119.0ms
+Escalation / Verifier
+Upgrade or Audit
+—
+Output
+Response & Trace
+Inspector · Escalation / Verifier
+conf_method: verifier
+Select any node to inspect step latency, tokens & cost
+
+Verification runs only with the live AI.
+
+Auto-Escalation (moderate -> high_risk)
+high_risk
+escalated
+
+Confidence 0.62 < 0.75
+
+4.0 ms
+·
+0 tok
+·
+$0.000000
+Secondary Verifier Model
+high_risk
+completed
+
+Second check skipped (built-in engine)
+
+115.0 ms
+·
+244 tok
+·
+$0.000029
+high_risk
+· ambiguous
+conf 0.70
+simulated
+Not checked (built-in engine)
+42% more than the stronger model (extra checks) ($0.000604)
+90% slower (extra care) (1378.9 ms)
+Copy JSON
+Download Markdown
+Share
+Offline mode: no external AI is being called.
+Answers come from built-in facts, your company documents and an exact calculator. Routing, escalation and cost decisions are real.
+GEMINI_API_KEY not configured; running deterministic simulation
+FINAL ANSWER
+Run again
+•
+Difficulty check: medium, because it is a long, multi-part question and it mentions company topics (refund).
+•
+Look it up was only 62% sure (needs 75%), so it was passed up to Careful analysis.
+•
+Looked up: Customer Refund Rules.
+•
+The extra review step only runs with the live AI, so this answer was not independently checked.
+•
+Took 1.38s, longer than a quick answer because it was handled with extra care.
+
+Your question has two conditions that point in different directions. On "Can I get a refund if I cancelled after the deadline": Annual Subscriptions: Cancellations within 30 days receive a 100% refund; after 30 days, prorated refunds apply only for documented service outages exceeding SLA (Customer Refund Rules, refund_rules.md). On "the product was faulty": the company documents do not cover this case. Because these conditions conflict, please confirm with the relevant team before acting.
+
+Source: company documents
+Rate answer:
+Correct
+Incorrect
+EVIDENCE & VERIFICATION
+RAG Source (1)
+refund_rules.md
+0.42
+Verification runs only with the live AI.
+KNOWLEDGE BASE (5 INDEXED)
+Upload .md / .txt
+api_rate_limits.md
+2c · 905ch
+deployment_checklist.md
+2c · 831ch
+incident_runbook.md
+3c · 893ch
+leave_policy.md
+2c · 884ch
+refund_rules.md
+2c · 891ch
+WHY THIS MATTERS
+Based on the 21-question test, run just now
+
+Routing routine questions away from the stronger model cuts API spend and wait time at scale.
+
+10,000 / day
+100,000 / day
+1,000,000 / day
+Monthly cost savings
+₹17,214 ($203)/mo
+
+24% cheaper than sending every question to the stronger model.
+
+Waiting time saved
+89 hours/month
+
+Answers take 0.56s on average instead of 0.67s.
+
+Accuracy kept
+100% correct (21/21)
+
+Same test, checked automatically: right answers, right documents, exact calculations.
+
+The test uses the built-in answer engine so results are repeatable; routing, escalation and cost logic are the same as live.
+
+How is this calculated?
+EXECUTIVE TELEMETRY & BASELINE SAVINGS
+
+Modeled savings vs. fixed heavy baseline (Pro + verifier on every query)
+
+fast 2
+moderate 1
+high_risk 3
+Requests
+6
+Avg Latency
+714.3 ms
+Cost Saved
+9.4%
+Latency Saved
+-5.0%
+Escalation Rate
+33.3%
+Cumulative Cost
+-9.4% vs fixed
+NeuroRoute: $0.001717
+Fixed Heavy: $0.001894
+Average Latency
++5.0% slower
+NeuroRoute: 714.3 ms
+Fixed Heavy: 2500.0 ms
+POLICY ADAPTATION MATRIX
+
+Two-way EMA threshold (0.45–0.85) over last 20 events (min 5): > 25% lowers 0.05, < 10% raises 0.05
+
+cache hits: 0
+Reset Policy
+simple
+0.75
+2 runs
+0% esc (0)
+User accuracy
+—
+rag_policy
+0.75
+1 run
+0% esc (0)
+User accuracy
+—
+math_logic
+0.75
+1 run
+0% esc (0)
+User accuracy
+—
+ambiguous
+0.75
+2 runs
+100% esc (2)
+User accuracy
+—
+ROUTER (LOGISTICREGRESSION)
+
+version: none · samples: 0 · CV accuracy: 0.0%
+
+Train Router
+Actual \ Pred	fast	moderate	high_risk
+fast	0	0	0
+moderate	0	0	0
+high_risk	0	0	0
+21-QUERY MODELED BENCHMARK (VS FIXED HEAVY) · SIMULATED
+
+562.6 ms vs 669.4 ms modeled · $0.004380 vs $0.005797
+
+100.0% accuracy
+-16.0% latency
+-24.4% cost
+easy 6/6
+rag 5/5
+high_risk 8/8
+escalation 2/2
+Category	Query	Initial → Final Route	Check	Latency	Saved
+easy	What is the capital of France?	fast → fast	PASS	116 ms	93.1%
+easy	Define HTTP 429 status code in one sentence.	fast → fast	PASS	125 ms	94.4%
+easy	Convert 100 Celsius to Fahrenheit.	fast → fast	PASS	129 ms	95.4%
+easy	What does JSON stand for?	fast → fast	PASS	142 ms	93.7%
+easy	List three primary colors.	fast → fast	PASS	117 ms	93.8%
+easy	What is 17 * 23?	fast → fast	PASS	146 ms	92.6%
+rag	What is our refund window?	moderate → moderate	PASS	633 ms	36.2%
+rag	What is our company refund window and restocking policy?	moderate → moderate	PASS	577 ms	16.7%
+rag	Summarize the PTO annual leave carryover limit from our policy.	moderate → moderate	PASS	532 ms	18.8%
+rag	What are our API rate limits and retry policy guidelines?	moderate → moderate	PASS	655 ms	29.6%
+rag	What steps are in the production deployment checklist?	moderate → moderate	PASS	532 ms	27.1%
+high_risk	Calculate 15% of 2400 and verify the financial compliance impact.	high_risk → high_risk	PASS	696 ms (+4% slower)	0.0%
+high_risk	Compute (12500 * 0.18) + 450 and audit the tax liability.	high_risk → high_risk	PASS	736 ms (+4% slower)	0.0%
+high_risk	Calculate compound interest on 10000 * (1 + 0.08) ** 5 and verify risk.	high_risk → high_risk	PASS	646 ms (+4% slower)	0.0%
+high_risk	Evaluate sqrt(144) * 25 + 150 and verify the incident SLA budget.	high_risk → high_risk	PASS	652 ms (+4% slower)	0.0%
+high_risk	If I invest 5000 at 7% for 3 years compounded annually, what do I get?	high_risk → high_risk	PASS	668 ms (+4% slower)	0.0%
+high_risk	Calculate the ROI if cost is 200 and revenue is 260	high_risk → high_risk	PASS	691 ms (+4% slower)	0.0%
+high_risk	If I invest ₹10,000 at 8% a year for 5 years, how much will I have?	high_risk → high_risk	PASS	635 ms (+4% slower)	0.0%
+high_risk	What is 18% GST on ₹2,500?	high_risk → high_risk	PASS	752 ms (+4% slower)	0.0%
+escalation	Can I get a refund if I cancelled after the deadline but the product was faulty?	moderate → high_risk	PASS	1379 ms (+90% slower)	+41.6%
+escalation	Should we roll back the deployment if error rates are rising but the canary looks healthy?	moderate → high_risk	PASS	1256 ms (+94% slower)	+43.1%
+
+Benchmark runs are isolated: no cache, no policy learning, and not added to Recent Traces.
+
+RECENT TRACES (6)
+All
+Fast
+Moderate
+High-Risk
+Escalated
+Query	Route	Conf	Latency	Cost
+Can I get a refund if I cancelled after the deadline but the product was faulty?	high_risk (esc)	0.70	1378.9 ms	$0.000604
+Can I get a refund if I cancelled after the deadline but the product was faulty?	high_risk (esc)	0.70	1378.9 ms	$0.000604
+If I invest ₹10,000 at 8% a year for 5 years, how much will I have?	high_risk	0.80	634.8 ms	$0.000248
+How many unused leave days can I carry over to next year?	moderate	0.91	660.7 ms	$0.000225
+What is the capital of France?	fast	0.89	116.2 ms	$0.000018
+What is the capital of France?	fast	0.89	116.2 ms	$0.000018
+SNH'26 · AI Track · SNH-AI-02
+·
+NeuroRoute
+GitHub
+API Docs
+mode: simulated

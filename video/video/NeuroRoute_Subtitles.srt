@@ -1,0 +1,267 @@
+1
+00:00:00,448 --> 00:00:04,584
+NeuroRoute chooses how much computation an AI question needs.
+
+2
+00:00:05,266 --> 00:00:08,965
+Developed by Devam for the SpectoV National Hackathon, it
+
+3
+00:00:08,980 --> 00:00:11,277
+makes each routing decision visible.
+
+4
+00:00:15,448 --> 00:00:19,556
+A capital-city question, a company policy, and an uncertain
+
+5
+00:00:19,571 --> 00:00:24,229
+refund dispute need different work. For engineers building
+
+6
+00:00:24,244 --> 00:00:28,417
+knowledge assistants, a fixed heavy pipeline can waste effort.
+
+7
+00:00:29,100 --> 00:00:33,128
+A lightweight answer alone can also miss essential evidence.
+
+8
+00:00:35,448 --> 00:00:39,387
+NeuroRoute estimates complexity and risk, considers a budget
+
+9
+00:00:39,402 --> 00:00:43,594
+preference, then selects a fast, document-grounded, or careful
+
+10
+00:00:43,609 --> 00:00:48,352
+pathway. It exposes confidence, processing steps, token
+
+11
+00:00:48,367 --> 00:00:52,691
+estimates, and a fixed-heavy comparison. Low confidence can
+
+12
+00:00:52,706 --> 00:00:55,147
+automatically trigger a stronger route.
+
+13
+00:00:56,648 --> 00:01:02,352
+The Next.js interface reaches a Python FastAPI backend. Local
+
+14
+00:01:02,367 --> 00:01:06,343
+Markdown documents provide retrieval context, a restricted
+
+15
+00:01:06,358 --> 00:01:10,393
+arithmetic interpreter handles calculations, and SQLite stores
+
+16
+00:01:10,408 --> 00:01:15,073
+traces and policy state. Routing combines explicit rules,
+
+17
+00:01:15,204 --> 00:01:20,189
+lexical retrieval, and confidence checks. Escalation allows at
+
+18
+00:01:20,204 --> 00:01:24,816
+most two upgrades. Confidence is heuristic, rather than a
+
+19
+00:01:24,831 --> 00:01:29,528
+calibrated probability. These demonstrations run locally with
+
+20
+00:01:29,543 --> 00:01:31,468
+the built-in simulation engine.
+
+21
+00:01:32,981 --> 00:01:37,027
+First, ask the capital of France. The fast path
+
+22
+00:01:37,042 --> 00:01:42,351
+answers Paris. Its completed pathway, confidence, and execution
+
+23
+00:01:42,366 --> 00:01:47,068
+mode remain visible. This example uses the built-in engine,
+
+24
+00:01:47,234 --> 00:01:51,654
+rather than an external model. Next, ask how many
+
+25
+00:01:51,669 --> 00:01:55,933
+unused leave days can carry over. The moderate path
+
+26
+00:01:55,948 --> 00:02:00,368
+retrieves the local leave policy. Its answer permits five
+
+27
+00:02:00,383 --> 00:02:03,866
+unused days into the following first quarter, and cites
+
+28
+00:02:03,881 --> 00:02:08,157
+the source file. The engineer view exposes the retrieved
+
+29
+00:02:08,172 --> 00:02:12,616
+evidence. These are fictional company documents, not employee
+
+30
+00:02:12,631 --> 00:02:16,739
+records. The difference is the work performed: a simple
+
+31
+00:02:16,754 --> 00:02:20,561
+fact needs less processing; a policy answer needs its
+
+32
+00:02:20,576 --> 00:02:21,911
+supporting document.
+
+33
+00:02:25,348 --> 00:02:29,424
+Now enter ten thousand rupees, eight percent annual growth,
+
+34
+00:02:29,519 --> 00:02:33,937
+and five years. NeuroRoute selects its careful, high-risk
+
+35
+00:02:33,952 --> 00:02:38,396
+pathway. The calculation becomes principal multiplied by one
+
+36
+00:02:38,411 --> 00:02:41,369
+plus the rate, raised to the number of years.
+
+37
+00:02:42,041 --> 00:02:45,331
+The result is about fourteen thousand six hundred ninety-three
+
+38
+00:02:45,346 --> 00:02:50,031
+rupees and twenty-eight paise. The engineer view exposes the
+
+39
+00:02:50,046 --> 00:02:54,730
+expression and tool output. An abstract syntax tree check
+
+40
+00:02:54,745 --> 00:02:58,721
+restricts operations; this is not an unrestricted Python
+
+41
+00:02:58,736 --> 00:03:04,141
+terminal. The verifier is explicitly skipped offline. Exact
+
+42
+00:03:04,156 --> 00:03:08,372
+arithmetic is visible, while independent model verification has
+
+43
+00:03:08,387 --> 00:03:09,374
+not occurred.
+
+44
+00:03:10,881 --> 00:03:14,003
+A harder question asks about a refund after the
+
+45
+00:03:14,018 --> 00:03:18,244
+deadline when the product was faulty. The local policy
+
+46
+00:03:18,259 --> 00:03:22,727
+does not fully resolve that combination. Confidence falls below
+
+47
+00:03:22,742 --> 00:03:25,961
+the gate, so the system escalates from moderate to
+
+48
+00:03:25,976 --> 00:03:30,913
+high risk. The trace records the upgrade. Even after
+
+49
+00:03:30,928 --> 00:03:34,891
+escalation, uncertainty remains: a stronger route does not
+
+50
+00:03:34,906 --> 00:03:39,903
+guarantee correctness. Next, malformed JSON is rejected before
+
+51
+00:03:39,918 --> 00:03:44,566
+inference. Finally, the benchmark runs the authored comparison
+
+52
+00:03:44,581 --> 00:03:48,809
+suite. Its checks and savings are inspectable in the
+
+53
+00:03:48,824 --> 00:03:54,170
+dashboard. Both benchmark modes use simulation here; these are
+
+54
+00:03:54,185 --> 00:03:59,230
+not live-provider measurements. Recorded screen time is also not
+
+55
+00:03:59,245 --> 00:04:00,797
+application latency.
+
+56
+00:04:02,648 --> 00:04:06,215
+The saved twenty-one-case simulated benchmark reports
+
+57
+00:04:06,230 --> 00:04:10,001
+twenty-four point four five percent lower modeled cost, and
+
+58
+00:04:10,016 --> 00:04:14,111
+fifteen point nine six percent lower modeled latency than
+
+59
+00:04:14,126 --> 00:04:18,737
+its fixed-heavy baseline. Twenty-one built-in checks pass; that
+
+60
+00:04:18,752 --> 00:04:23,400
+is not general accuracy. Earlier validation passed ninety-two
+
+61
+00:04:23,415 --> 00:04:28,400
+backend tests and the frontend build. Limits include text-only
+
+62
+00:04:28,415 --> 00:04:32,787
+input, uncalibrated confidence, and access-control gaps before
+
+63
+00:04:32,802 --> 00:04:33,549
+production.
+
+64
+00:04:35,081 --> 00:04:39,105
+NeuroRoute makes adaptive inference inspectable: choose useful
+
+65
+00:04:39,120 --> 00:04:42,975
+components, expose evidence, and escalate uncertainty within a
+
+66
+00:04:42,990 --> 00:04:48,514
+bound. Explore Devam's repository and the linked frontend. Thank
+
+67
+00:04:48,529 --> 00:04:48,915
+you.

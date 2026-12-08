@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="270" viewBox="0 0 1120 270" role="img" aria-labelledby="title desc">
+<title id="title">NeuroRoute</title><desc id="desc">Adaptive AI inference. Route, reason, verify.</desc>
+<defs><linearGradient id="edge" x2="1" y2="1"><stop stop-color="#34d399"/><stop offset="1" stop-color="#38bdf8"/></linearGradient></defs>
+<rect width="1120" height="270" rx="24" fill="#09090b"/>
+<rect x="1" y="1" width="1118" height="268" rx="23" fill="none" stroke="#27272a"/>
+<g fill="none" stroke-width="4"><path d="M80 135h55l42-55h65M135 135h107M135 135l42 55h65" stroke="url(#edge)"/><path d="M260 190h30V80h-30" stroke="#a78bfa" stroke-dasharray="5 7"/></g>
+<g stroke="#09090b" stroke-width="5"><circle cx="80" cy="135" r="12" fill="#e4e4e7"/><circle cx="242" cy="80" r="12" fill="#34d399"/><circle cx="242" cy="135" r="12" fill="#38bdf8"/><circle cx="242" cy="190" r="12" fill="#a78bfa"/></g>
+<text x="340" y="133" fill="#fafafa" font-family="Segoe UI,Arial,sans-serif" font-size="68" font-weight="700" letter-spacing="-2">NeuroRoute</text>
+<text x="344" y="178" fill="#a1a1aa" font-family="Segoe UI,Arial,sans-serif" font-size="22" letter-spacing="3">ROUTE. REASON. VERIFY.</text>
+<text x="344" y="220" fill="#34d399" font-family="Segoe UI,Arial,sans-serif" font-size="16">ADAPTIVE AI INFERENCE · OBSERVABLE BY DESIGN</text>
+</svg>

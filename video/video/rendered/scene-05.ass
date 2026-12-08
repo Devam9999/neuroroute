@@ -1,0 +1,22 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1920
+PlayResY: 1080
+WrapStyle: 0
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Arial,37,&H00FFFFFF,&H00FFFFFF,&H0009090B,&H0009090B,0,0,0,0,100,100,0,0,1,2,0,2,80,80,22,1
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.45,0:00:04.49,Default,,0,0,0,,First, ask the capital of France. The fast path
+Dialogue: 0,0:00:04.51,0:00:09.82,Default,,0,0,0,,answers Paris. Its completed pathway, confidence, and execution
+Dialogue: 0,0:00:09.83,0:00:14.53,Default,,0,0,0,,mode remain visible. This example uses the built-in engine,
+Dialogue: 0,0:00:14.70,0:00:19.12,Default,,0,0,0,,rather than an external model. Next, ask how many
+Dialogue: 0,0:00:19.14,0:00:23.40,Default,,0,0,0,,unused leave days can carry over. The moderate path
+Dialogue: 0,0:00:23.41,0:00:27.84,Default,,0,0,0,,retrieves the local leave policy. Its answer permits five
+Dialogue: 0,0:00:27.85,0:00:31.33,Default,,0,0,0,,unused days into the following first quarter, and cites
+Dialogue: 0,0:00:31.35,0:00:35.62,Default,,0,0,0,,the source file. The engineer view exposes the retrieved
+Dialogue: 0,0:00:35.64,0:00:40.08,Default,,0,0,0,,evidence. These are fictional company documents, not employee
+Dialogue: 0,0:00:40.10,0:00:44.21,Default,,0,0,0,,records. The difference is the work performed: a simple
+Dialogue: 0,0:00:44.22,0:00:48.03,Default,,0,0,0,,fact needs less processing; a policy answer needs its
+Dialogue: 0,0:00:48.04,0:00:49.38,Default,,0,0,0,,supporting document.

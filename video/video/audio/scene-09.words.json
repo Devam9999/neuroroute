@@ -1,0 +1,152 @@
+[
+  {
+    "type": "WordBoundary",
+    "offset": 980830,
+    "duration": 5288330,
+    "text": "NeuroRoute"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 6750000,
+    "duration": 3846250,
+    "text": "makes"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 11197080,
+    "duration": 5649160,
+    "text": "adaptive"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 17567500,
+    "duration": 4807500,
+    "text": "inference"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 23096250,
+    "duration": 7331660,
+    "text": "inspectable"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 33552910,
+    "duration": 3125000,
+    "text": "choose"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 36677910,
+    "duration": 4687500,
+    "text": "useful"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 41365410,
+    "duration": 6009580,
+    "text": "components"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 49778750,
+    "duration": 4807500,
+    "text": "expose"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 55187500,
+    "duration": 4687500,
+    "text": "evidence"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 61557500,
+    "duration": 2163330,
+    "text": "and"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 64081660,
+    "duration": 4807500,
+    "text": "escalate"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 69490410,
+    "duration": 6610410,
+    "text": "uncertainty"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 76221250,
+    "duration": 3245000,
+    "text": "within"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 79466250,
+    "duration": 480830,
+    "text": "a"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 80067500,
+    "duration": 4206660,
+    "text": "bound"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 92908750,
+    "duration": 4927910,
+    "text": "Explore"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 97836660,
+    "duration": 4687500,
+    "text": "Devam's"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 102644160,
+    "duration": 7331660,
+    "text": "repository"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 111297910,
+    "duration": 1922910,
+    "text": "and"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 113221250,
+    "duration": 1682500,
+    "text": "the"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 114903750,
+    "duration": 2884580,
+    "text": "linked"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 118149160,
+    "duration": 6130000,
+    "text": "frontend"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 132932500,
+    "duration": 2524160,
+    "text": "Thank"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 135456660,
+    "duration": 2163330,
+    "text": "you"
+  }
+]

@@ -1,0 +1,19 @@
+{
+  "Name": "Microsoft Server Speech Text to Speech Voice (en-IN, PrabhatNeural)",
+  "ShortName": "en-IN-PrabhatNeural",
+  "Gender": "Male",
+  "Locale": "en-IN",
+  "LocaleName": "English (India)",
+  "SuggestedCodec": "audio-24khz-48kbitrate-mono-mp3",
+  "FriendlyName": "Microsoft Prabhat Online (Natural) - English (India)",
+  "Status": "GA",
+  "VoiceTag": {
+    "ContentCategories": [
+      "General"
+    ],
+    "VoicePersonalities": [
+      "Friendly",
+      "Positive"
+    ]
+  }
+}

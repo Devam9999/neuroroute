@@ -1,0 +1,243 @@
+NR
+NeuroRoute
+
+Smart routing for AI questions: the right AI for each question, at the lowest cost, with built-in fact-checking.
+
+SNH-AI-02 Observability Console · Default gate 0.75 · adaptive per category
+
+Simple
+Engineer
+What is this?
+How it works
+Built-in answer engine
+PRESETS:
+Easy: fact lookup
+Policy RAG: leave carryover
+High-Risk Math: compound growth
+Escalation: conflicting conditions
+JSON schema
+QUERY
+
+Ctrl/⌘ + Enter to run
+
+Budget <-> Accuracy
+0.50 (Balanced)
+0.0 cost-first
+0.5 balanced
+1.0 accuracy-first
+Modeled
+Measured
+Run Inference
+Run Benchmark
+EXECUTION PATHWAY
+Walk me through it
+1.2ms
+Input
+Query & Cache
+10.3ms
+Estimator
+Complexity & Policy
+645.7ms
+Pathway / Tools
+Model + RAG / AST
+2.0ms
+Consistency
+Hallucination Check
+1.5ms
+Confidence Gate
+Threshold ≥ 0.75
+Not needed
+Escalation / Verifier
+Upgrade or Audit
+—
+Output
+Response & Trace
+Inspector · Pathway / Tools
+conf_method: heuristic
+Select any node to inspect step latency, tokens & cost
+
+moderate
+
+Local RAG Retriever
+moderate
+completed
+
+Retrieved 2 doc chunks: leave_policy.md, leave_policy.md
+
+18.5 ms
+·
+0 tok
+·
+$0.000000
+Medium Model (Flash + RAG)
+moderate
+completed
+
+Model=gemini-3.5-flash, confidence=0.91
+
+627.2 ms
+·
+1009 tok
+·
+$0.000225
+moderate
+· rag_policy
+conf 0.91
+simulated
+16% cheaper than always using the stronger model ($0.000225)est.
+2% faster (660.7 ms)est.
+Copy JSON
+Download Markdown
+Share
+Offline mode: no external AI is being called.
+Answers come from built-in facts, your company documents and an exact calculator. Routing, escalation and cost decisions are real.
+GEMINI_API_KEY not configured; running deterministic simulation
+FINAL ANSWER
+Run again
+•
+Difficulty check: easy, because it mentions company topics (leave).
+•
+Look it up was confident enough (91%), so no second opinion was needed.
+•
+Looked up: Company Leave Policy.
+•
+Took 0.66s.
+
+According to Company Leave Policy (leave_policy.md): Carryover Limit: Up to 5 unused PTO days may carry over to Q1 of the following year; excess days expire on March 31. Annual Paid Time Off (PTO): Full-time employees receive 22 days of paid annual leave per calendar year, accrued monthly at 1.83 days/month.
+
+Source: company documents
+Rate answer:
+Correct
+Incorrect
+EVIDENCE & VERIFICATION
+RAG Sources (2)
+leave_policy.md
+0.64
+
+- **Annual Paid Time Off (PTO):** Full-time employees receive 22 days of paid annual leave per calendar year, accrued monthly at 1.83 days/month. - **Sick & Wellness Leave:** 10 paid sick days per year; medical certification is required only for absences exceeding 3 consecutive business days. - **Carryover Limit:** Up to 5 unused PTO days may carry over to Q1 of the following year; excess days expire on March 31.
+
+leave_policy.md
+0.34
+KNOWLEDGE BASE (5 INDEXED)
+Upload .md / .txt
+api_rate_limits.md
+2c · 905ch
+deployment_checklist.md
+2c · 831ch
+incident_runbook.md
+3c · 893ch
+leave_policy.md
+2c · 884ch
+refund_rules.md
+2c · 891ch
+WHY THIS MATTERS
+Based on the 21-question test, run 1 min ago
+
+Routing routine questions away from the stronger model cuts API spend and wait time at scale.
+
+10,000 / day
+100,000 / day
+1,000,000 / day
+Monthly cost savings
+₹17,214 ($203)/mo
+
+24% cheaper than sending every question to the stronger model.
+
+Waiting time saved
+89 hours/month
+
+Answers take 0.56s on average instead of 0.67s.
+
+Accuracy kept
+100% correct (21/21)
+
+Same test, checked automatically: right answers, right documents, exact calculations.
+
+The test uses the built-in answer engine so results are repeatable; routing, escalation and cost logic are the same as live.
+
+How is this calculated?
+EXECUTIVE TELEMETRY & BASELINE SAVINGS
+
+Modeled savings vs. fixed heavy baseline (Pro + verifier on every query)
+
+fast 3
+moderate 2
+high_risk 3
+Requests
+8
+Avg Latency
+632.8 ms
+Cost Saved
+19.2%
+Latency Saved
+6.8%
+Escalation Rate
+25.0%
+Cumulative Cost
+-19.2% vs fixed
+NeuroRoute: $0.001960
+Fixed Heavy: $0.002426
+Average Latency
+-6.8% vs fixed
+NeuroRoute: 632.8 ms
+Fixed Heavy: 2500.0 ms
+POLICY ADAPTATION MATRIX
+
+Two-way EMA threshold (0.45–0.85) over last 20 events (min 5): > 25% lowers 0.05, < 10% raises 0.05
+
+cache hits: 0
+Reset Policy
+simple
+0.75
+3 runs
+0% esc (0)
+User accuracy
+—
+rag_policy
+0.75
+2 runs
+0% esc (0)
+User accuracy
+—
+math_logic
+0.75
+1 run
+0% esc (0)
+User accuracy
+—
+ambiguous
+0.75
+2 runs
+100% esc (2)
+User accuracy
+—
+ROUTER (LOGISTICREGRESSION)
+
+version: none · samples: 0 · CV accuracy: 0.0%
+
+Train Router
+Actual \ Pred	fast	moderate	high_risk
+fast	0	0	0
+moderate	0	0	0
+high_risk	0	0	0
+RECENT TRACES (8)
+All
+Fast
+Moderate
+High-Risk
+Escalated
+Query	Route	Conf	Latency	Cost
+How many unused leave days can I carry over to next year?	moderate	0.91	660.7 ms	$0.000225
+What is the capital of France?	fast	0.89	116.2 ms	$0.000018
+Can I get a refund if I cancelled after the deadline but the product was faulty?	high_risk (esc)	0.70	1378.9 ms	$0.000604
+Can I get a refund if I cancelled after the deadline but the product was faulty?	high_risk (esc)	0.70	1378.9 ms	$0.000604
+If I invest ₹10,000 at 8% a year for 5 years, how much will I have?	high_risk	0.80	634.8 ms	$0.000248
+How many unused leave days can I carry over to next year?	moderate	0.91	660.7 ms	$0.000225
+What is the capital of France?	fast	0.89	116.2 ms	$0.000018
+What is the capital of France?	fast	0.89	116.2 ms	$0.000018
+SNH'26 · AI Track · SNH-AI-02
+·
+NeuroRoute
+GitHub
+API Docs
+mode: simulated

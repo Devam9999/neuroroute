@@ -1,0 +1,18 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1920
+PlayResY: 1080
+WrapStyle: 0
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Arial,37,&H00FFFFFF,&H00FFFFFF,&H0009090B,&H0009090B,0,0,0,0,100,100,0,0,1,2,0,2,80,80,22,1
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.45,0:00:04.01,Default,,0,0,0,,The saved twenty-one-case simulated benchmark reports
+Dialogue: 0,0:00:04.03,0:00:07.80,Default,,0,0,0,,twenty-four point four five percent lower modeled cost, and
+Dialogue: 0,0:00:07.82,0:00:11.91,Default,,0,0,0,,fifteen point nine six percent lower modeled latency than
+Dialogue: 0,0:00:11.93,0:00:16.54,Default,,0,0,0,,its fixed-heavy baseline. Twenty-one built-in checks pass; that
+Dialogue: 0,0:00:16.55,0:00:21.20,Default,,0,0,0,,is not general accuracy. Earlier validation passed ninety-two
+Dialogue: 0,0:00:21.22,0:00:26.20,Default,,0,0,0,,backend tests and the frontend build. Limits include text-only
+Dialogue: 0,0:00:26.22,0:00:30.59,Default,,0,0,0,,input, uncalibrated confidence, and access-control gaps before
+Dialogue: 0,0:00:30.60,0:00:31.35,Default,,0,0,0,,production.

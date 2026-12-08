@@ -1,0 +1,344 @@
+[
+  {
+    "type": "WordBoundary",
+    "offset": 980830,
+    "duration": 1081660,
+    "text": "The"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 2062500,
+    "duration": 4086660,
+    "text": "saved"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 6870000,
+    "duration": 9014580,
+    "text": "twenty-one-case"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 16365410,
+    "duration": 7452080,
+    "text": "simulated"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 23817500,
+    "duration": 6490410,
+    "text": "benchmark"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 30547910,
+    "duration": 5769160,
+    "text": "reports"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 36797910,
+    "duration": 6130000,
+    "text": "twenty-four"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 42927910,
+    "duration": 3485410,
+    "text": "point"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 46413330,
+    "duration": 3245000,
+    "text": "four"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 49778750,
+    "duration": 3365410,
+    "text": "five"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 53144160,
+    "duration": 4567500,
+    "text": "percent"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 58312500,
+    "duration": 3485410,
+    "text": "lower"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 61797910,
+    "duration": 4086660,
+    "text": "modeled"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 66005000,
+    "duration": 4206660,
+    "text": "cost"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 72615410,
+    "duration": 2043330,
+    "text": "and"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 74658750,
+    "duration": 5168330,
+    "text": "fifteen"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 79947080,
+    "duration": 3605830,
+    "text": "point"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 84033750,
+    "duration": 3725830,
+    "text": "nine"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 87759580,
+    "duration": 3245000,
+    "text": "six"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 91125000,
+    "duration": 4327080,
+    "text": "percent"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 96052910,
+    "duration": 3605830,
+    "text": "lower"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 99658750,
+    "duration": 4327080,
+    "text": "modeled"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 104466250,
+    "duration": 6971250,
+    "text": "latency"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 113000000,
+    "duration": 2644160,
+    "text": "than"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 115764580,
+    "duration": 2283750,
+    "text": "its"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 118528750,
+    "duration": 6250000,
+    "text": "fixed-heavy"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 124778750,
+    "duration": 6490410,
+    "text": "baseline"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 139663330,
+    "duration": 5288330,
+    "text": "Twenty-one"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 144952080,
+    "duration": 4927910,
+    "text": "built-in"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 150000000,
+    "duration": 3125000,
+    "text": "checks"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 153125000,
+    "duration": 4086660,
+    "text": "pass"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 159855830,
+    "duration": 2163330,
+    "text": "that"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 162019160,
+    "duration": 1562500,
+    "text": "is"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 163581660,
+    "duration": 2764580,
+    "text": "not"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 166346250,
+    "duration": 4447080,
+    "text": "general"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 171274160,
+    "duration": 7091250,
+    "text": "accuracy"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 186778750,
+    "duration": 4447080,
+    "text": "Earlier"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 191225830,
+    "duration": 6971250,
+    "text": "validation"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 198317500,
+    "duration": 3966250,
+    "text": "passed"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 203005000,
+    "duration": 5648750,
+    "text": "ninety-two"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 208653750,
+    "duration": 4807500,
+    "text": "backend"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 213942500,
+    "duration": 5047910,
+    "text": "tests"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 219831660,
+    "duration": 2163330,
+    "text": "and"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 221995000,
+    "duration": 1442500,
+    "text": "the"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 223437500,
+    "duration": 5528750,
+    "text": "frontend"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 228966250,
+    "duration": 3725830,
+    "text": "build"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 241225830,
+    "duration": 4206660,
+    "text": "Limits"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 246153750,
+    "duration": 4687500,
+    "text": "include"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 251562500,
+    "duration": 6490410,
+    "text": "text-only"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 258653750,
+    "duration": 4447080,
+    "text": "input"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 265865410,
+    "duration": 8413330,
+    "text": "uncalibrated"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 274399160,
+    "duration": 6850830,
+    "text": "confidence"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 283293330,
+    "duration": 2163330,
+    "text": "and"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 285817500,
+    "duration": 8533330,
+    "text": "access-control"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 294350830,
+    "duration": 3846250,
+    "text": "gaps"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 298437500,
+    "duration": 4086660,
+    "text": "before"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 302524160,
+    "duration": 5769160,
+    "text": "production"
+  }
+]

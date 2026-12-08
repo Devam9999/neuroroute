@@ -1,0 +1,22 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1920
+PlayResY: 1080
+WrapStyle: 0
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Arial,37,&H00FFFFFF,&H00FFFFFF,&H0009090B,&H0009090B,0,0,0,0,100,100,0,0,1,2,0,2,80,80,22,1
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.45,0:00:03.57,Default,,0,0,0,,A harder question asks about a refund after the
+Dialogue: 0,0:00:03.59,0:00:07.81,Default,,0,0,0,,deadline when the product was faulty. The local policy
+Dialogue: 0,0:00:07.83,0:00:12.29,Default,,0,0,0,,does not fully resolve that combination. Confidence falls below
+Dialogue: 0,0:00:12.31,0:00:15.53,Default,,0,0,0,,the gate, so the system escalates from moderate to
+Dialogue: 0,0:00:15.54,0:00:20.48,Default,,0,0,0,,high risk. The trace records the upgrade. Even after
+Dialogue: 0,0:00:20.49,0:00:24.46,Default,,0,0,0,,escalation, uncertainty remains: a stronger route does not
+Dialogue: 0,0:00:24.47,0:00:29.47,Default,,0,0,0,,guarantee correctness. Next, malformed JSON is rejected before
+Dialogue: 0,0:00:29.48,0:00:34.13,Default,,0,0,0,,inference. Finally, the benchmark runs the authored comparison
+Dialogue: 0,0:00:34.15,0:00:38.38,Default,,0,0,0,,suite. Its checks and savings are inspectable in the
+Dialogue: 0,0:00:38.39,0:00:43.74,Default,,0,0,0,,dashboard. Both benchmark modes use simulation here; these are
+Dialogue: 0,0:00:43.75,0:00:48.80,Default,,0,0,0,,not live-provider measurements. Recorded screen time is also not
+Dialogue: 0,0:00:48.81,0:00:50.36,Default,,0,0,0,,application latency.

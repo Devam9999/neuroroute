@@ -1,0 +1,168 @@
+{
+  "trace_id": "e1278b45-0f7a-42cc-8ddc-a3d3ca5335eb",
+  "query": "If I invest ₹10,000 at 8% a year for 5 years, how much will I have?",
+  "execution_mode": "simulated",
+  "fallback_reason": "GEMINI_API_KEY not configured; running deterministic simulation",
+  "answer": "₹10,000 at 8% a year for 5 years grows to ₹14,693.28. (Calculated exactly: 10000 * (1 + 8/100) ** 5 = 14693.280768.)",
+  "route": "high_risk",
+  "initial_route": "high_risk",
+  "route_path": [
+    "high_risk"
+  ],
+  "complexity": {
+    "complexity_score": 0.82,
+    "risk_score": 0.82,
+    "complexity_level": "high",
+    "pathway": "high_risk",
+    "allocated_budget": "maximum",
+    "reasoning": "Score 0.82 (base 0.82, budget_pref=0.50) -> high_risk pathway [multi_clause_query, numeric_computation].",
+    "signals": [
+      "multi_clause_query",
+      "numeric_computation"
+    ]
+  },
+  "confidence": 0.8,
+  "confidence_method": "verifier",
+  "escalated": false,
+  "budget_capped": false,
+  "escalation_reason": null,
+  "total_latency_ms": 634.8,
+  "total_cost_usd": 0.0002481,
+  "tokens_used": 692,
+  "prompt_tokens": 324,
+  "completion_tokens": 368,
+  "steps": [
+    {
+      "step_id": "input",
+      "name": "Query Input",
+      "node_type": "input",
+      "tier": "system",
+      "status": "completed",
+      "latency_ms": 1.2,
+      "tokens_used": 0,
+      "cost_usd": 0,
+      "timestamp_ms": 1.2,
+      "detail": "Received query (16 words, budget_pref=0.50)"
+    },
+    {
+      "step_id": "estimator",
+      "name": "Complexity & Risk Estimator",
+      "node_type": "estimator",
+      "tier": "system",
+      "status": "completed",
+      "latency_ms": 6.8,
+      "tokens_used": 0,
+      "cost_usd": 0,
+      "timestamp_ms": 8,
+      "detail": "Score 0.82 (base 0.82, budget_pref=0.50) -> high_risk pathway [multi_clause_query, numeric_computation]."
+    },
+    {
+      "step_id": "graph_gen",
+      "name": "Model/Tool Graph Generation",
+      "node_type": "planner",
+      "tier": "high_risk",
+      "status": "completed",
+      "latency_ms": 3.5,
+      "tokens_used": 0,
+      "cost_usd": 0,
+      "timestamp_ms": 11.5,
+      "detail": "Constructed dynamic execution DAG for 'high_risk' pathway"
+    },
+    {
+      "step_id": "sandbox_tool_pre",
+      "name": "Python AST Sandbox",
+      "node_type": "tool",
+      "tier": "high_risk",
+      "status": "completed",
+      "latency_ms": 14,
+      "tokens_used": 0,
+      "cost_usd": 0,
+      "timestamp_ms": 25.5,
+      "detail": "Evaluated '10000 * (1 + 8/100) ** 5' (translated) -> 14693.280768"
+    },
+    {
+      "step_id": "complex_reasoner_0",
+      "name": "Deep Reasoner (Pro)",
+      "node_type": "model",
+      "tier": "high_risk",
+      "status": "completed",
+      "latency_ms": 492.8,
+      "tokens_used": 552,
+      "cost_usd": 0.0002268,
+      "timestamp_ms": 518.3,
+      "detail": "Model=gemini-3.5-flash, raw_confidence=0.93"
+    },
+    {
+      "step_id": "verifier_0",
+      "name": "Secondary Verifier Model",
+      "node_type": "verifier",
+      "tier": "high_risk",
+      "status": "completed",
+      "latency_ms": 115,
+      "tokens_used": 140,
+      "cost_usd": 0.0000213,
+      "timestamp_ms": 633.3,
+      "detail": "Second check skipped (built-in engine)"
+    },
+    {
+      "step_id": "confidence_check_0",
+      "name": "Confidence Gate & Termination",
+      "node_type": "gate",
+      "tier": "high_risk",
+      "status": "completed",
+      "latency_ms": 1.5,
+      "tokens_used": 0,
+      "cost_usd": 0,
+      "timestamp_ms": 634.8,
+      "detail": "Passed gate: confidence=0.93 >= 0.75"
+    }
+  ],
+  "rag_sources": [],
+  "tool_outputs": [
+    {
+      "tool": "python_ast_sandbox",
+      "expression": "10000 * (1 + 8/100) ** 5",
+      "result": 14693.280768,
+      "success": true,
+      "error": null,
+      "source": "translated"
+    }
+  ],
+  "verifier_verdict": "Verification runs only with the live AI.",
+  "verified": false,
+  "verifier_mode": "skipped_offline",
+  "answer_source": "built_in_engine",
+  "answer_model": null,
+  "fallback_steps": [
+    "Careful analysis",
+    "Second check"
+  ],
+  "answer_completeness": "complete",
+  "offline_source": "calculator",
+  "story": [
+    "Difficulty check: hard, because it is a long, multi-part question and it contains a calculation.",
+    "Careful analysis was confident enough (80%), so no second opinion was needed.",
+    "Calculator computed 10000 * (1 + 8/100) ** 5 = 14693.280768 exactly.",
+    "The extra review step only runs with the live AI, so this answer was not independently checked.",
+    "Took 0.63s."
+  ],
+  "cache_hit": false,
+  "cache_type": null,
+  "cache_similarity": null,
+  "cached_query": null,
+  "policy_category": "math_logic",
+  "promoted_by_policy": false,
+  "active_threshold": 0.75,
+  "baseline_comparison": {
+    "fixed_heavy_pipeline": "complex + verifier",
+    "fixed_heavy_latency_ms": 607.8,
+    "fixed_heavy_cost_usd": 0.0002481,
+    "latency_saved_ms": -27,
+    "latency_saved_pct": -4.44,
+    "cost_saved_usd": 0,
+    "cost_saved_pct": 0,
+    "basis": "measured",
+    "baseline_sample_count": null
+  },
+  "created_at": "2026-12-08T11:39:05.341401+00:00"
+}

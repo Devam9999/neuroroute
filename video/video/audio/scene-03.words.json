@@ -1,0 +1,218 @@
+[
+  {
+    "type": "WordBoundary",
+    "offset": 980830,
+    "duration": 5288330,
+    "text": "NeuroRoute"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 6990410,
+    "duration": 5528750,
+    "text": "estimates"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 12519160,
+    "duration": 7572080,
+    "text": "complexity"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 20932500,
+    "duration": 2283750,
+    "text": "and"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 23216250,
+    "duration": 3245000,
+    "text": "risk"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 29346250,
+    "duration": 5769160,
+    "text": "considers"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 35956660,
+    "duration": 721250,
+    "text": "a"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 36677910,
+    "duration": 3846250,
+    "text": "budget"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 40524160,
+    "duration": 6009580,
+    "text": "preference"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 48937500,
+    "duration": 2524160,
+    "text": "then"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 51461660,
+    "duration": 5047910,
+    "text": "selects"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 57230830,
+    "duration": 841250,
+    "text": "a"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 58072080,
+    "duration": 4206660,
+    "text": "fast"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 63961660,
+    "duration": 9255000,
+    "text": "document-grounded"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 75620000,
+    "duration": 1922910,
+    "text": "or"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 77543330,
+    "duration": 5047910,
+    "text": "careful"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 82591250,
+    "duration": 5408750,
+    "text": "pathway"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 96514580,
+    "duration": 1081660,
+    "text": "It"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 98437500,
+    "duration": 6250000,
+    "text": "exposes"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 104927910,
+    "duration": 6009580,
+    "text": "confidence"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 114182500,
+    "duration": 5168330,
+    "text": "processing"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 119350830,
+    "duration": 4447080,
+    "text": "steps"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 126682500,
+    "duration": 2884580,
+    "text": "token"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 130168330,
+    "duration": 5769160,
+    "text": "estimates"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 137980830,
+    "duration": 2043330,
+    "text": "and"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 140024160,
+    "duration": 360409,
+    "text": "a"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 140384580,
+    "duration": 6130000,
+    "text": "fixed-heavy"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 146514580,
+    "duration": 6971250,
+    "text": "comparison"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 162019160,
+    "duration": 1682500,
+    "text": "Low"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 164062500,
+    "duration": 6610410,
+    "text": "confidence"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 170672910,
+    "duration": 2403750,
+    "text": "can"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 173557500,
+    "duration": 7692500,
+    "text": "automatically"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 181250000,
+    "duration": 4327080,
+    "text": "trigger"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 186418330,
+    "duration": 841250,
+    "text": "a"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 187259580,
+    "duration": 4927910,
+    "text": "stronger"
+  },
+  {
+    "type": "WordBoundary",
+    "offset": 192187500,
+    "duration": 4086660,
+    "text": "route"
+  }
+]

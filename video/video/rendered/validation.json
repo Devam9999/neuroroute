@@ -1,0 +1,218 @@
+{
+  "duration_seconds": 290.0,
+  "width": 1920,
+  "height": 1080,
+  "fps": 30.0,
+  "frame_count": 8700,
+  "video_codec": "h264",
+  "pixel_format": "yuv420p",
+  "audio_codec": "aac",
+  "audio_rate": 48000,
+  "size_bytes": 23176566,
+  "size_MiB": 22.102895736694336,
+  "full_decode_exit_code": 0,
+  "sampled_blank_seconds": [],
+  "representative_frames": [
+    {
+      "scene": 1,
+      "seconds": 3,
+      "variance": 1410.1152844522542,
+      "file": "validation_frames\\scene-01-003.00.png"
+    },
+    {
+      "scene": 1,
+      "seconds": 9.0,
+      "variance": 1347.2739623589184,
+      "file": "validation_frames\\scene-01-009.00.png"
+    },
+    {
+      "scene": 2,
+      "seconds": 18.0,
+      "variance": 8426.2654508887,
+      "file": "validation_frames\\scene-02-018.00.png"
+    },
+    {
+      "scene": 2,
+      "seconds": 27.0,
+      "variance": 7984.407148183088,
+      "file": "validation_frames\\scene-02-027.00.png"
+    },
+    {
+      "scene": 3,
+      "seconds": 38.0,
+      "variance": 1602.401845988706,
+      "file": "validation_frames\\scene-03-038.00.png"
+    },
+    {
+      "scene": 3,
+      "seconds": 47.72,
+      "variance": 1590.5959332645941,
+      "file": "validation_frames\\scene-03-047.72.png"
+    },
+    {
+      "scene": 4,
+      "seconds": 59.2,
+      "variance": 6078.0313975122435,
+      "file": "validation_frames\\scene-04-059.20.png"
+    },
+    {
+      "scene": 4,
+      "seconds": 78.0,
+      "variance": 1689.149120341234,
+      "file": "validation_frames\\scene-04-078.00.png"
+    },
+    {
+      "scene": 5,
+      "seconds": 95.533333,
+      "variance": 648.9963578510699,
+      "file": "validation_frames\\scene-05-095.53.png"
+    },
+    {
+      "scene": 5,
+      "seconds": 104.533333,
+      "variance": 533.136486388791,
+      "file": "validation_frames\\scene-05-104.53.png"
+    },
+    {
+      "scene": 5,
+      "seconds": 124.533333,
+      "variance": 775.4162147196682,
+      "file": "validation_frames\\scene-05-124.53.png"
+    },
+    {
+      "scene": 5,
+      "seconds": 134.533333,
+      "variance": 883.013358407211,
+      "file": "validation_frames\\scene-05-134.53.png"
+    },
+    {
+      "scene": 6,
+      "seconds": 148.9,
+      "variance": 709.7214375181254,
+      "file": "validation_frames\\scene-06-148.90.png"
+    },
+    {
+      "scene": 6,
+      "seconds": 159.9,
+      "variance": 724.5444609539122,
+      "file": "validation_frames\\scene-06-159.90.png"
+    },
+    {
+      "scene": 6,
+      "seconds": 170.9,
+      "variance": 767.8257450625,
+      "file": "validation_frames\\scene-06-170.90.png"
+    },
+    {
+      "scene": 6,
+      "seconds": 182.9,
+      "variance": 763.5398407358115,
+      "file": "validation_frames\\scene-06-182.90.png"
+    },
+    {
+      "scene": 7,
+      "seconds": 194.433333,
+      "variance": 938.7893539762088,
+      "file": "validation_frames\\scene-07-194.43.png"
+    },
+    {
+      "scene": 7,
+      "seconds": 204.433333,
+      "variance": 768.7106854613411,
+      "file": "validation_frames\\scene-07-204.43.png"
+    },
+    {
+      "scene": 7,
+      "seconds": 215.433333,
+      "variance": 1001.8420291938205,
+      "file": "validation_frames\\scene-07-215.43.png"
+    },
+    {
+      "scene": 7,
+      "seconds": 224.433333,
+      "variance": 943.6382544234979,
+      "file": "validation_frames\\scene-07-224.43.png"
+    },
+    {
+      "scene": 7,
+      "seconds": 236.433333,
+      "variance": 925.7269642881448,
+      "file": "validation_frames\\scene-07-236.43.png"
+    },
+    {
+      "scene": 8,
+      "seconds": 245.2,
+      "variance": 6602.321115113418,
+      "file": "validation_frames\\scene-08-245.20.png"
+    },
+    {
+      "scene": 8,
+      "seconds": 261.65999999999997,
+      "variance": 6688.387622624601,
+      "file": "validation_frames\\scene-08-261.66.png"
+    },
+    {
+      "scene": 9,
+      "seconds": 277.633333,
+      "variance": 3974.352452507597,
+      "file": "validation_frames\\scene-09-277.63.png"
+    },
+    {
+      "scene": 9,
+      "seconds": 283.853333,
+      "variance": 3985.882221229858,
+      "file": "validation_frames\\scene-09-283.85.png"
+    }
+  ],
+  "subtitle_count": 67,
+  "subtitle_validation": "ordered, nonoverlapping, within timeline; real Edge word boundaries",
+  "audio_peak_dbfs": -1.4999483342019322,
+  "clipped_samples": 0,
+  "silences_over_one_second": [
+    {
+      "start": 11.2,
+      "duration": 4.2
+    },
+    {
+      "start": 33.1,
+      "duration": 2.4
+    },
+    {
+      "start": 55.1,
+      "duration": 1.6
+    },
+    {
+      "start": 91.4,
+      "duration": 1.6
+    },
+    {
+      "start": 141.9,
+      "duration": 3.5
+    },
+    {
+      "start": 189.3,
+      "duration": 1.6
+    },
+    {
+      "start": 240.7,
+      "duration": 2.0
+    },
+    {
+      "start": 273.5,
+      "duration": 1.6
+    }
+  ],
+  "audio_duration_seconds": 290.0,
+  "sha256": "908435094bfb6f43bdd47411301971b4bc2032090142d997e19180e1d8340440",
+  "browser_seconds": 149.66666666666666,
+  "subjective_audio_review": "Not available to agent; participant listening review required",
+  "decoded_aac_peak_dbfs": -1.4484352948972725,
+  "decoded_aac_clipped_samples": 0,
+  "mp4_atoms": [
+    "ftyp",
+    "moov",
+    "free",
+    "mdat"
+  ],
+  "faststart_verified": true
+}

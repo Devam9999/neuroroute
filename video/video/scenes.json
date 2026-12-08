@@ -1,0 +1,89 @@
+[
+  {
+    "id": 1,
+    "title": "Adaptive inference, visible decisions",
+    "duration": 15,
+    "slides": [
+      1
+    ],
+    "visual": "title",
+    "narration": "NeuroRoute chooses how much computation an AI question needs. Developed by Devam for the SpectoV National Hackathon, it makes each routing decision visible."
+  },
+  {
+    "id": 2,
+    "title": "Different questions, different effort",
+    "duration": 20,
+    "slides": [
+      2,
+      4
+    ],
+    "visual": "slides",
+    "narration": "A capital-city question, a company policy, and an uncertain refund dispute need different work. For engineers building knowledge assistants, a fixed heavy pipeline can waste effort. A lightweight answer alone can also miss essential evidence."
+  },
+  {
+    "id": 3,
+    "title": "Choose components before spending more",
+    "duration": 20,
+    "slides": [
+      5
+    ],
+    "visual": "slides",
+    "narration": "NeuroRoute estimates complexity and risk, considers a budget preference, then selects a fast, document-grounded, or careful pathway. It exposes confidence, processing steps, token estimates, and a fixed-heavy comparison. Low confidence can automatically trigger a stronger route."
+  },
+  {
+    "id": 4,
+    "title": "A bounded, inspectable orchestrator",
+    "duration": 30,
+    "slides": [
+      8,
+      10
+    ],
+    "visual": "slides",
+    "narration": "The Next.js interface reaches a Python FastAPI backend. Local Markdown documents provide retrieval context, a restricted arithmetic interpreter handles calculations, and SQLite stores traces and policy state. Routing combines explicit rules, lexical retrieval, and confidence checks. Escalation allows at most two upgrades. Confidence is heuristic, rather than a calibrated probability. These demonstrations run locally with the built-in simulation engine."
+  },
+  {
+    "id": 5,
+    "title": "Fast answers and document evidence",
+    "duration": 55,
+    "slides": [],
+    "visual": "browser",
+    "narration": "First, ask the capital of France. The fast path answers Paris. Its completed pathway, confidence, and execution mode remain visible. This example uses the built-in engine, rather than an external model. Next, ask how many unused leave days can carry over. The moderate path retrieves the local leave policy. Its answer permits five unused days into the following first quarter, and cites the source file. The engineer view exposes the retrieved evidence. These are fictional company documents, not employee records. The difference is the work performed: a simple fact needs less processing; a policy answer needs its supporting document."
+  },
+  {
+    "id": 6,
+    "title": "Supported arithmetic with tool evidence",
+    "duration": 45,
+    "slides": [],
+    "visual": "browser",
+    "narration": "Now enter ten thousand rupees, eight percent annual growth, and five years. NeuroRoute selects its careful, high-risk pathway. The calculation becomes principal multiplied by one plus the rate, raised to the number of years. The result is about fourteen thousand six hundred ninety-three rupees and twenty-eight paise. The engineer view exposes the expression and tool output. An abstract syntax tree check restricts operations; this is not an unrestricted Python terminal. The verifier is explicitly skipped offline. Exact arithmetic is visible, while independent model verification has not occurred."
+  },
+  {
+    "id": 7,
+    "title": "Uncertainty, escalation and validation",
+    "duration": 60,
+    "slides": [],
+    "visual": "browser",
+    "narration": "A harder question asks about a refund after the deadline when the product was faulty. The local policy does not fully resolve that combination. Confidence falls below the gate, so the system escalates from moderate to high risk. The trace records the upgrade. Even after escalation, uncertainty remains: a stronger route does not guarantee correctness. Next, malformed JSON is rejected before inference. Finally, the benchmark runs the authored comparison suite. Its checks and savings are inspectable in the dashboard. Both benchmark modes use simulation here; these are not live-provider measurements. Recorded screen time is also not application latency."
+  },
+  {
+    "id": 8,
+    "title": "Verified results, meaningful limits",
+    "duration": 30,
+    "slides": [
+      17,
+      19
+    ],
+    "visual": "slides",
+    "narration": "The saved twenty-one-case simulated benchmark reports twenty-four point four five percent lower modeled cost, and fifteen point nine six percent lower modeled latency than its fixed-heavy baseline. Twenty-one built-in checks pass; that is not general accuracy. Earlier validation passed ninety-two backend tests and the frontend build. Limits include text-only input, uncalibrated confidence, and access-control gaps before production."
+  },
+  {
+    "id": 9,
+    "title": "Inspect the project",
+    "duration": 15,
+    "slides": [
+      20
+    ],
+    "visual": "slides",
+    "narration": "NeuroRoute makes adaptive inference inspectable: choose useful components, expose evidence, and escalate uncertainty within a bound. Explore Devam's repository and the linked frontend. Thank you."
+  }
+]
