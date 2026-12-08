@@ -1,140 +1,216 @@
-# NeuroRoute — Self-Optimizing AI Inference Architecture
+# NeuroRoute
 
-> **SpectoV National Hackathon (SNH'26) · Challenge SNH-AI-02**  
-> Self-contained, adaptive LLM routing, confidence-gated escalation, and cost/latency observability.
+**Ask any question. NeuroRoute picks the cheapest way to answer it well, and checks itself when it isn't sure.**
 
-NeuroRoute replaces fixed single-path AI inference (`Input → Heavy Model → Output`) with a dynamic computational pathway per query:
+> SpectoV National Hackathon (SNH'26) - AI Track - Challenge **SNH-AI-02: Self-Optimizing AI Inference Architecture**
+
+| | |
+| :--- | :--- |
+| **Live app** | https://neuroroute-virid.vercel.app |
+| **Backend API** | https://neuroroute-8u3o.onrender.com (health: `/api/health`, API docs: `/docs`) |
+| **Team** | _add team member names here_ |
+
+> The backend runs on Render's free tier and sleeps when idle. The first question after a pause can take 30-60 seconds while it wakes up. After that, answers are fast.
+
+---
+
+## The problem
+
+Most AI apps send every question to one big model:
 
 ```text
-Input → Complexity & Risk Estimator → Pathway / Tools → Confidence Check (< 0.75?) → Escalation / Verifier → Output
+Question -> Big expensive model -> Answer
 ```
+
+So "What is the capital of France?" costs as much and takes as long as a tricky refund dispute. Meanwhile, the risky questions get **no extra checking**: the same single pass, returned as if it were certain.
+
+## What NeuroRoute does
+
+It treats each question differently:
+
+```text
+Question -> How hard / how risky? -> Pick a route -> Answer -> Sure enough? --no--> Try a stronger route
+                                                                  | yes
+                                                                  v
+                                                     (risky?) Second check -> Answer
+```
+
+| Route (UI name) | Used for | What it does |
+| :--- | :--- | :--- |
+| **Quick answer** (`fast`) | Simple facts, small arithmetic | Small, fast model. No extra steps. |
+| **Look it up** (`moderate`) | Questions about company rules | Searches the company documents first, then answers **only** from them and cites the file. |
+| **Careful analysis** (`high_risk`) | Money, legal, or conflicting conditions | Calculator for exact numbers, stronger reasoning, then a **second check** by a separate model call. |
+
+If an answer's confidence is below **75%**, NeuroRoute **passes it up** to the next route automatically (at most 2 hops, so it always finishes).
 
 ---
 
-## Core Architecture
+## Try it in 2 minutes (for judges)
 
-### 1. Complexity & Risk Estimator (`backend/estimator.py`, `backend/learned_router.py`)
-Scores each query on complexity (`0.0–1.0`) and risk (`low | medium | high`), applies the user's `budget_preference` (`0.0` Cost-Saver to `1.0` Max-Accuracy), optionally consults the learned multinomial `LogisticRegression` router (`POST /api/router/train`, `GET /api/router/status`), and selects one of three execution pathways:
-- **Fast Path (`fast`)**: Lightweight model (`Gemini 2.5 Flash-Lite`) for simple factual/formatting queries.
-- **Moderate Path (`moderate`)**: Local keyword/TF-IDF RAG retrieval over `backend/data/docs/` (supporting `.md` and `.txt` with live upload via `POST /api/docs/upload` and `GET /api/docs`) + medium model (`Gemini 2.5 Flash`).
-- **High-Risk Path (`high_risk`)**: Reasoning model (`Gemini 2.5 Pro`) + AST-sandboxed Python evaluator (`backend/sandbox.py`) + secondary **Verifier** pass for financial/math/compliance queries.
+1. Open the live app (wait for the first load if the backend is waking up).
+2. Click the four example buttons in order and watch the route change:
 
-### 2. Confidence Check, Hallucination Gate & Automatic Escalation (`backend/router.py`)
-Every executed path produces a calibrated `confidence` score (`0.0–1.0`). When `hallucination_check=true`, a self-consistency check compares parallel samples and surfaces disagreements. If `confidence < 0.75` (or JSON schema validation fails), NeuroRoute **automatically escalates** to the next stronger tier (`fast → moderate → high_risk`, capped at **2 hops**) unless capped by per-request `max_cost_usd` / `max_latency_ms` budgets.
+| Example | What you should see |
+| :--- | :--- |
+| **A simple fact**: "What is the capital of France?" | Quick answer, about a second, a fraction of the big-model cost. |
+| **A company-rule question**: leave carry-over | Look it up, cites `leave_policy.md`. |
+| **Money math**: ₹10,000 at 8% for 5 years | Careful analysis, exact number from the calculator, second check shown. |
+| **A vague, tricky question**: late refund for a faulty product | First attempt is not sure enough, so it is **passed up**. The answer uses `refund_rules.md` and says which part the rules don't cover. |
 
-### 3. Caching, Multi-Provider Failover & Streaming
-- **Exact + Semantic Caching (`backend/database.py`)**: Normalizes repeat queries and matches paraphrases via cosine similarity (`text-embedding-004` live / 256-d signed hash offline, `SEMANTIC_CACHE_MIN_SIM=0.92`) with numeric and schema/history guards.
-- **Multi-Provider Registry (`backend/providers/`, `backend/data/models.json`)**: Tracks per-model error rate and p95 latency in SQLite and fails over across Gemini, OpenAI-compatible (Ollama/vLLM), and deterministic simulation providers.
-- **SSE Streaming (`POST /api/infer/stream`)**: Streams `step`, `token`, and `result` events in real time to the dashboard.
-- **Multi-Turn Memory, Structured Output & Feedback**: Persists `session_id` conversation turns (`session_messages`), enforces optional `response_schema` JSON Schema validation, and adapts category thresholds on user feedback (`POST /api/feedback`).
-
-### 4. Benchmark Methodology (`backend/benchmark.py`)
-`POST /api/benchmark` runs a **19-query mixed suite** in either `mode="modeled"` (against `backend/data/pricing.json` baseline constants) or `mode="measured"` (executing a real forced `high_risk` pipeline per case and reporting `answer_agreement_pct`).
-
-### 5. Telemetry, Export & Single-Page Dashboard (`backend/database.py`, `frontend/`)
-- Every `POST /api/infer` and `POST /api/infer/stream` call persists full traces to local SQLite (`backend/data/neuroroute.db`) and can be replayed via `GET /api/traces/{trace_id}` or `?trace=<id>` deep links.
-- `GET /api/telemetry` returns aggregate KPIs (`total_requests`, `avg_latency_ms`, `cost_saved_pct`, `latency_saved_pct`, `escalation_rate`, `route_breakdown`) and the 25 most recent traces.
-- The Next.js App Router dashboard (`frontend/src/app/page.tsx`) renders the live pathway graph, clickable step inspector, session thread (`New chat`), JSON schema drawer, Knowledge Base uploader, `"Copy JSON"` / `"Download Markdown"` / `"Share"` export controls, and Tailwind comparison bars.
+3. Click **Catch a made-up answer** to see the hallucination check.
+4. Switch from **Simple** to **Engineer** view to see confidence scores, tokens, cost per step and the full trace.
+5. Ask the same question twice: the second answer comes from the cache at zero cost.
 
 ---
 
-## Local Setup
+## Results
 
-### One-Command Launcher (Windows PowerShell)
-```powershell
-.\scripts\dev.ps1
+Measured with the built-in 21-question benchmark (`POST /api/benchmark`): simple facts, company-rule questions, money/math questions and deliberately vague questions that should be passed up.
+
+| Metric | Result |
+| :--- | :--- |
+| Benchmark accuracy | **100%** (21 / 21) |
+| Cost vs. sending everything to the big model + checker | **about 47% lower** |
+| Simple fact, live ("capital of Gujarat") | Quick answer, ~1.2 s, ~83% cheaper than the big-model pipeline |
+
+**How to read these numbers honestly:**
+- The benchmark runs in the deterministic built-in mode so it gives the same result every time. Cost is computed from token counts and per-model prices in `backend/pricing.py`.
+- The "vs. big model" comparison is labelled in the app as **measured** (we actually ran the same question on the heavy route) or **estimated** (modelled from prices). It is never presented as measured when it wasn't.
+- On the public demo, all routes may run on `gemini-3.5-flash-lite` because of free-tier API limits. Cost figures assume the production setup, where moderate and careful questions use a larger model.
+
+---
+
+## What makes it different
+
+- **Confidence-gated escalation**: cheap first, stronger only when needed, with the reason shown ("Quick answer was 63% sure (needs 75%), so it went to Look it up").
+- **Answers grounded in company documents**: the Look-it-up and Careful routes answer only from the uploaded documents and say clearly when a part isn't covered, instead of inventing general legal advice.
+- **Exact math, not guessed math**: numbers go through a locked-down calculator (Python `ast` allow-list, no file, network or OS access), not the model.
+- **Honest labelling**: every answer shows where it came from (live AI, built-in engine, or cache) and whether the second check actually ran. If the AI is busy, it says "Not checked (AI busy)" instead of pretending.
+- **Never crashes in a demo**: if the AI API times out or hits its quota, NeuroRoute falls back to a built-in answer engine and says so.
+- **Learns over time**: if a category of questions keeps getting passed up, it starts those questions on the stronger route directly.
+- **Two views**: Simple view in plain language for anyone, Engineer view with all the internals.
+
+---
+
+## Architecture
+
+```text
+Next.js dashboard (Vercel)
+        |
+        v
+FastAPI backend (Render)
+  1. Cache check            database.py  (exact + similar-question cache, SQLite)
+  2. Difficulty + risk      estimator.py (+ optional learned router)
+  3. Learned policy         policy.py    (per-category thresholds)
+  4. Calculator             sandbox.py   (safe AST evaluator)
+  5. Document search        rag.py       (TF-IDF over backend/data/docs)
+  6. Model call             llm_client.py (Gemini, per-route timeouts, fallback)
+  7. Confidence gate        router.py    (pass up if < 0.75, max 2 hops)
+  8. Second check           llm_client.py (verifier, careful route only)
+  9. Trace + cost           database.py, pricing.py
 ```
-Starts FastAPI at `http://127.0.0.1:8000` and Next.js at `http://localhost:3000`.
 
-### Manual Setup
-**Backend:**
-```powershell
+| Part | Tech |
+| :--- | :--- |
+| Backend | Python, FastAPI, Pydantic, SQLite, scikit-learn, slowapi |
+| AI | Google Gemini (`gemini-3.5-flash-lite`, `gemini-3.5-flash`) via `google-genai` |
+| Frontend | Next.js 15, TypeScript, Tailwind CSS, react-markdown |
+| Hosting | Render (backend), Vercel (frontend) |
+
+### Main API endpoints
+
+| Endpoint | Purpose |
+| :--- | :--- |
+| `POST /api/infer` | Answer a question (returns route, steps, confidence, cost, trace) |
+| `POST /api/infer/stream` | Same, streamed step by step |
+| `GET /api/telemetry` | Totals: requests, savings, escalation rate, recent traces |
+| `POST /api/benchmark` | Run the 21-question benchmark |
+| `GET /api/docs`, `POST /api/docs/upload` | List / add company documents (.md, .txt) |
+| `POST /api/policy/reset` | Reset the learned thresholds before a demo |
+| `GET /api/health` | Status and live / built-in mode |
+
+Full interactive docs: `/docs` on the backend URL.
+
+---
+
+## Run it locally
+
+Needs Python 3.11+ and Node 18+.
+
+**Backend**
+```bash
 cd backend
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m uvicorn main:app --host 127.0.0.1 --port 8000
+python -m venv .venv
+# Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env        # then put your GEMINI_API_KEY in .env (optional)
+uvicorn main:app --port 8000
 ```
-*(Optional: copy `backend/.env.example` to `backend/.env` and set `GEMINI_API_KEY` for live Gemini mode. Without a key—or on rate-limit/network errors—NeuroRoute automatically falls back to deterministic simulation mode.)*
 
-**Frontend:**
-```powershell
+**Frontend**
+```bash
 cd frontend
 npm install
-npm run dev
+npm run dev                 # opens http://localhost:3000
 ```
 
-**Tests & Build:**
-```powershell
-backend\.venv\Scripts\python.exe -m pytest backend\tests -v
-cd frontend && npm run build
-```
+Windows one-command launcher: `.\scripts\dev.ps1`
 
-**Playwright UI Smoke Test:**
-Start the backend with `FORCE_SIMULATION=1` and the frontend with `npm run start` (after `npm run build`), then run:
+**No API key?** It still works: leave `GEMINI_API_KEY` empty (or set `FORCE_SIMULATION=1`) and the built-in engine answers everything, including documents and math.
+
+**Tests**
 ```bash
-node frontend/e2e/smoke.mjs
+cd backend
+FORCE_SIMULATION=1 pytest -q
+cd ../frontend && npm run build
 ```
-Screenshots are saved to `frontend/e2e/screenshots/`.
 
 ---
 
-## Deployment & Live URLs
+## Key settings
 
-- **Frontend (Vercel):** Set `NEXT_PUBLIC_API_URL` to your deployed backend URL (e.g., `https://neuroroute-backend.onrender.com`).
-- **Backend (Render):** Deployed via [`render.yaml`](render.yaml) with persistent SQLite disk at `/var/data/neuroroute.db` and `/api/health` health check.
-
----
-
-## Environment Variables
-
-| Variable | Default | Description |
+| Variable | Default | What it does |
 | :--- | :--- | :--- |
-| `GEMINI_API_KEY` | `""` | Google Gemini API key (falls back to deterministic simulation if unset or failing) |
-| `FORCE_SIMULATION` | `false` | Force deterministic simulation mode even when `GEMINI_API_KEY` is set |
-| `DB_PATH` | `data/neuroroute.db` | SQLite path (relative to `backend/` or absolute path like `/var/data/neuroroute.db`) |
-| `DOCS_DIR` | `data/docs` | Local Markdown RAG corpus directory |
-| `CONFIDENCE_THRESHOLD` | `0.75` | Default confidence gate threshold |
-| `CONFIDENCE_METHOD` | `self_consistency` | Live confidence method: `self_consistency`, `self_rating`, or `heuristic` |
-| `RAG_ROUTE_MIN_SCORE` | `0.30` | Minimum RAG pre-check score to promote `fast -> moderate` |
-| `POLICY_WINDOW` | `20` | Sliding window size for two-way EMA policy adaptation |
-| `CACHE_TTL_S` | `86400` | TTL (seconds) for normalized query cache entries |
-| `SEMANTIC_CACHE_MIN_SIM` | `0.92` | Minimum cosine similarity for semantic cache hits |
-| `MODEL_FAST` | `gemini-2.5-flash-lite` | Model ID for the Fast Path |
-| `MODEL_MODERATE` | `gemini-2.5-flash` | Model ID for the Moderate Path |
-| `MODEL_COMPLEX` | `gemini-2.5-pro` | Model ID for the High-Risk Path |
-| `MODEL_VERIFIER` | `gemini-2.5-flash` | Model ID for the secondary Verifier |
-| `ROUTER_RETRAIN_EVERY` | `100` | Non-cache trace interval for automatic learned router retraining |
-| `OPENAI_BASE_URL` | `""` | Optional OpenAI-compatible failover base URL (Ollama/vLLM) |
-| `OPENAI_API_KEY` | `""` | Optional API key for OpenAI-compatible failover provider |
-| `ADMIN_API_KEY` | `""` | Optional `X-Admin-Key` protecting `/api/policy/reset`, `DELETE /api/cache`, `/api/router/train`, and live `/api/benchmark` |
-| `INFER_RATE` | `30/minute` | `slowapi` rate limit for `POST /api/infer` |
-| `LLM_TIMEOUT_S` | `20.0` | HTTP timeout (seconds) for live Gemini API requests |
-| `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Comma-separated allowed CORS origins (set to Vercel domain in production) |
-| `NEXT_PUBLIC_API_URL` | `http://127.0.0.1:8000` | Frontend base URL for backend API calls |
+| `GEMINI_API_KEY` | empty | Live Gemini. Empty = built-in engine. |
+| `FORCE_SIMULATION` | `false` | Force the built-in engine (demo safety switch). |
+| `MODEL_FAST` | `gemini-3.5-flash-lite` | Quick answer model |
+| `MODEL_MODERATE` | `gemini-3.5-flash` | Look it up model |
+| `MODEL_COMPLEX` | `gemini-3.5-flash` | Careful analysis model |
+| `MODEL_VERIFIER` | `gemini-3.5-flash-lite` | Second check model |
+| `CONFIDENCE_THRESHOLD` | `0.75` | Below this, the answer is passed up |
+| `CONFIDENCE_METHOD` | `live_rule` | How live confidence is scored |
+| `LLM_TIMEOUT_S` | `20.0` | Fallback timeout (each route has its own: 15 / 25 / 45 / 30 s) |
+| `CORS_ORIGINS` | localhost | Set to the Vercel URL in production |
+| `NEXT_PUBLIC_API_URL` | `http://127.0.0.1:8000` | Frontend -> backend URL |
+| `ADMIN_API_KEY` | empty | Protects reset / cache / training endpoints |
+
+All settings: `backend/config.py` and `backend/.env.example`.
 
 ---
 
-## Key Engineering Trade-Offs
-- **Dual Live/Simulated LLM Mode**: Guarantees zero-crash demos even when API keys are absent or rate-limited (`429`), while keeping token pricing and baseline math identical across modes.
-- **AST-Restricted Python Sandbox**: Uses Python `ast` allow-listing + restricted `math` builtins with a strict timeout instead of arbitrary `exec()`, preventing file/network/OS access on high-risk math queries.
-- **Zero-External-Infra Storage**: Uses stdlib `sqlite3` and local Markdown docs instead of Docker/Postgres/external vector DBs for instant local portability.
-- **Zero-Dependency UI Charts**: Built with Tailwind CSS progress bars and `lucide-react` icons rather than heavy charting libraries, keeping the frontend bundle fast and easy to maintain.
+## Known limitations (honest)
+
+- **Free-tier AI limits.** Gemini's free tier has per-model quotas. When a model runs out, NeuroRoute moves to the next model or the built-in engine and labels the answer accordingly.
+- **Cold starts.** Render's free tier sleeps; the first request can be slow.
+- **Small document search.** TF-IDF over a handful of documents. A large knowledge base would need a vector index.
+- **Single server.** SQLite and the in-memory rate limiter are built for one backend instance.
+- **Confidence is a rule, not a probability.** Live confidence is a calibrated rule (wording conflicts, hedging, unchecked math, risk words), tuned on our test questions, not a statistically guaranteed probability.
+
+## What we'd build next
+
+- Real per-question cost from the provider's billing data instead of price tables.
+- More providers in the fallback chain (e.g. an open-source model) so quota limits never reach the user.
+- Vector search for larger document sets.
+- Per-company dashboards and admin controls for thresholds.
 
 ---
 
-## Known Limitations
-- **Single-Instance Persistence & Rate Limiting:** SQLite (`neuroroute.db`) and `slowapi`'s in-memory limiter are designed for a single backend instance (e.g., Render single web service with persistent disk), not horizontal multi-worker scaling.
-- **In-Memory TF-IDF RAG:** Retrieval operates over local `backend/data/docs/*.md` chunks in memory; large corpora would require an external vector index.
-- **Modeled Baseline Savings:** Fixed Heavy baseline comparisons use modeled latency/pricing constants from `backend/pricing.py` rather than running a second live heavy call on every request.
+## Repository layout
 
----
-
-## Demo day
-
-Pre-judging checklist:
-
-- [ ] Open the live site 5 minutes before judging to wake Render (or keep it warm with an uptime pinger).
-- [ ] The header pill shows `OK · live`.
-- [ ] `"Who wrote Hamlet?"` returns a real answer, with no simulation banner.
-- [ ] Click **Reset Policy**, then **Run Benchmark**: 100% accuracy.
-- [ ] Run the 4 presets once each so telemetry has data.
-- [ ] Do a hard refresh in a private window to check the cold-load experience.
+```text
+backend/            FastAPI app, routing logic, tests (backend/tests)
+backend/data/docs/  Sample company documents (refund, leave, API limits, deployment, incidents)
+frontend/           Next.js dashboard
+docs/               Detailed project report
+scripts/            Local launcher
+```

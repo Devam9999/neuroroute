@@ -6,19 +6,19 @@ const SITE_DESCRIPTION =
   "Routes each query to the cheapest model that can answer it, checks confidence, verifies with tools, and escalates when unsure.";
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://neuroroute-9645.vercel.app"),
+  metadataBase: new URL("https://neuroroute-virid.vercel.app"),
   title: SITE_TITLE,
   description: SITE_DESCRIPTION,
   icons: {
     icon: "/favicon.svg",
   },
   alternates: {
-    canonical: "https://neuroroute-9645.vercel.app",
+    canonical: "https://neuroroute-virid.vercel.app",
   },
   openGraph: {
     title: SITE_TITLE,
     description: SITE_DESCRIPTION,
-    url: "https://neuroroute-9645.vercel.app",
+    url: "https://neuroroute-virid.vercel.app",
     images: ["/og.png"],
   },
   twitter: {

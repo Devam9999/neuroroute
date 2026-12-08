@@ -2,7 +2,7 @@
 
 > **Project:** NeuroRoute: Self-Optimizing AI Inference Architecture  
 > **Hackathon / Track:** SpectoV National Hackathon (SNH'26) — Challenge `SNH-AI-02`  
-> **Live Frontend:** https://neuroroute-9645.vercel.app  
+> **Live Frontend:** https://neuroroute-virid.vercel.app  
 > **Live Backend:** https://neuroroute-8u3o.onrender.com (`GET /api/health`)
 
 ---
@@ -21,7 +21,7 @@ Traditional AI inference pipelines route every incoming prompt through a **fixed
 - Applies **tiered: fast → moderate → high-risk** escalation when confidence falls below `0.75` (capped at 2 hops),
 - Learns from historical escalation rates per query category via **two-way windowed EMA adaptation within [0.45, 0.85]**,
 - Caches repeat normalized queries with TTL enforcement while skipping live-fallback responses, and
-- Quantifies every request and 19-query benchmark run against a **modeled** Fixed Heavy Pipeline baseline (`complex + verifier`).
+- Quantifies every request and 21-question benchmark run against a **modeled** Fixed Heavy Pipeline baseline (`complex + verifier`).
 
 ---
 
@@ -54,9 +54,9 @@ POST /api/infer (rate-limited via slowapi)
        │  guarded by MAX_SEQ_LEN=1000, MAX_POW_EXP=100, MAX_INT_DIGITS=1000, EVAL_TIMEOUT_S=1.0.
        ▼
 [5] Pathway Execution (backend/router.py + backend/llm_client.py)
-  ├── fast       ──► MODEL_FAST (default gemini-2.5-flash-lite)
-  ├── moderate   ──► Local Markdown KB (in-memory TF-IDF) + MODEL_MODERATE (gemini-2.5-flash)
-  └── high_risk  ──► Optional RAG + AST Sandbox + MODEL_COMPLEX (gemini-2.5-pro)
+  ├── fast       ──► MODEL_FAST (default gemini-3.5-flash-lite)
+  ├── moderate   ──► Local Markdown KB (in-memory TF-IDF) + MODEL_MODERATE (gemini-3.5-flash)
+  └── high_risk  ──► Optional RAG + AST Sandbox + MODEL_COMPLEX (gemini-3.5-flash)
                      + Secondary Verifier (MODEL_VERIFIER, max 1 retry on fail)
        │
        ▼
