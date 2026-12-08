@@ -23,7 +23,7 @@ def _clear_404_cache(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("MODEL_FAST", "gemini-3.5-flash-lite")
     monkeypatch.setenv("MODEL_MODERATE", "gemini-3.5-flash")
     monkeypatch.setenv("MODEL_COMPLEX", "gemini-3.5-flash")
-    monkeypatch.setenv("MODEL_VERIFIER", "gemini-3.5-flash")
+    monkeypatch.setenv("MODEL_VERIFIER", "gemini-3.5-flash-lite")
     llm_client_mod._MODEL_404_UNTIL.clear()
     yield
     llm_client_mod._MODEL_404_UNTIL.clear()

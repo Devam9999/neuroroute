@@ -48,7 +48,7 @@ class Settings:
     model_fast: str = os.getenv("MODEL_FAST", "gemini-3.5-flash-lite").strip()
     model_moderate: str = os.getenv("MODEL_MODERATE", "gemini-3.5-flash").strip()
     model_complex: str = os.getenv("MODEL_COMPLEX", "gemini-3.5-flash").strip()
-    model_verifier: str = os.getenv("MODEL_VERIFIER", "gemini-3.5-flash").strip()
+    model_verifier: str = os.getenv("MODEL_VERIFIER", "gemini-3.5-flash-lite").strip()
     semantic_cache_min_sim: float = float(
         os.getenv("SEMANTIC_CACHE_MIN_SIM", "0.92")
     )

@@ -84,6 +84,13 @@ _TIER_MAX_OUTPUT_TOKENS: dict[TierName, int] = {
     "verifier": 150,
 }
 
+_TIER_TIMEOUT_S: dict[TierName, float] = {
+    "fast": 15.0,
+    "moderate": 20.0,
+    "complex": 40.0,
+    "verifier": 15.0,
+}
+
 _HEDGING_PHRASES = (
     "i'm not sure",
     "i am not sure",
@@ -110,7 +117,7 @@ def _build_gen_config(
     max_output_tokens: int | None = None,
     response_schema: dict[str, Any] | None = None,
 ) -> Any:
-    """Build GenerateContentConfig with per-tier max_output_tokens and minimal thinking."""
+    """Build GenerateContentConfig with per-tier max_output_tokens and thinking level."""
     if genai_types is None:
         return None
     kwargs: dict[str, Any] = {
@@ -119,11 +126,10 @@ def _build_gen_config(
     if response_schema is not None:
         kwargs["response_mime_type"] = "application/json"
         kwargs["response_schema"] = response_schema
-    if tier in {"fast", "moderate", "verifier"} and hasattr(
-        genai_types, "ThinkingConfig"
-    ):
+    if hasattr(genai_types, "ThinkingConfig"):
+        level_name = "LOW" if tier == "complex" else "MINIMAL"
         thinking_level = getattr(
-            getattr(genai_types, "ThinkingLevel", None), "MINIMAL", None
+            getattr(genai_types, "ThinkingLevel", None), level_name, None
         )
         if thinking_level is not None:
             kwargs["thinking_config"] = genai_types.ThinkingConfig(
@@ -177,11 +183,14 @@ def _is_retryable_status(exc: Exception) -> bool:
     return _is_transient_error(exc)
 
 
-def _format_fallback_reason(exc: Exception, model_id: str) -> str:
+def _format_fallback_reason(
+    exc: Exception, model_id: str, timeout_s: float | None = None
+) -> str:
     code = _extract_error_code(exc)
     lower = str(exc).lower()
     if isinstance(exc, (TimeoutError, FuturesTimeoutError)) or "timeout" in lower or "timed out" in lower:
-        return f"Gemini timeout ({int(settings.llm_timeout_s)}s) on {model_id}"
+        t_val = int(timeout_s if timeout_s is not None else settings.llm_timeout_s)
+        return f"Gemini timeout ({t_val}s) on {model_id}"
     if code == 429 or "quota" in lower or "resource_exhausted" in lower:
         return f"Gemini 429 (quota) on {model_id}"
     if code is not None:
@@ -473,7 +482,11 @@ class LLMClient:
             return self._simulate(
                 prompt=prompt,
                 tier=tier,
-                fallback_reason=_format_fallback_reason(first_exc, spec_model_id),
+                fallback_reason=_format_fallback_reason(
+                    first_exc,
+                    spec_model_id,
+                    timeout_s=_TIER_TIMEOUT_S.get(tier, settings.llm_timeout_s),
+                ),
                 simulate_delay=simulate_delay,
                 hallucination_check=hallucination_check,
                 response_schema=response_schema,
@@ -497,11 +510,14 @@ class LLMClient:
             signals=signals,
         )
 
-    def _call_with_timeout(self, gen_kwargs: dict[str, Any]) -> Any:
+    def _call_with_timeout(
+        self, gen_kwargs: dict[str, Any], timeout_s: float | None = None
+    ) -> Any:
         assert self._client is not None
+        effective_timeout = timeout_s if timeout_s is not None else settings.llm_timeout_s
         with ThreadPoolExecutor(max_workers=1) as pool:
             fut = pool.submit(self._client.models.generate_content, **gen_kwargs)
-            return fut.result(timeout=settings.llm_timeout_s)
+            return fut.result(timeout=effective_timeout)
 
     def _call_live_single(
         self,
@@ -523,7 +539,9 @@ class LLMClient:
         cfg = _build_gen_config(tier, response_schema=response_schema)
         if cfg is not None:
             gen_kwargs["config"] = cfg
-        response = self._call_with_timeout(gen_kwargs)
+        response = self._call_with_timeout(
+            gen_kwargs, timeout_s=_TIER_TIMEOUT_S.get(tier, settings.llm_timeout_s)
+        )
         elapsed_ms = (time.perf_counter() - start) * 1000.0
         text = (getattr(response, "text", None) or "").strip()
         if not text:
@@ -989,7 +1007,9 @@ class LLMClient:
                 cfg = _build_gen_config("verifier")
                 if cfg is not None:
                     gen_kwargs["config"] = cfg
-                response = self._call_with_timeout(gen_kwargs)
+                response = self._call_with_timeout(
+                    gen_kwargs, timeout_s=_TIER_TIMEOUT_S["verifier"]
+                )
                 elapsed_ms = (time.perf_counter() - start) * 1000.0
                 raw_text = (getattr(response, "text", None) or "").strip()
                 if not raw_text:
@@ -1032,7 +1052,9 @@ class LLMClient:
                     query=query,
                     answer=answer,
                     tool_context=tool_context,
-                    fallback_reason=_format_fallback_reason(exc, spec_model_id),
+                    fallback_reason=_format_fallback_reason(
+                        exc, spec_model_id, timeout_s=_TIER_TIMEOUT_S["verifier"]
+                    ),
                     simulate_delay=simulate_delay,
                 )
 
